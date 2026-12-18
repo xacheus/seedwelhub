@@ -340,7 +340,12 @@ export default function ChatComposer({
                         {item.id === 'file' && (
                           <label className="chat-attach-menu__label">
                             <span aria-hidden="true">{item.icon}</span> {item.label}
-                            <input type="file" hidden onChange={(e) => handleFileChange(e, 'file')} />
+                            <input
+                              type="file"
+                              hidden
+                              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.rtf,.odt,.ods,.odp,application/pdf"
+                              onChange={(e) => handleFileChange(e, 'file')}
+                            />
                           </label>
                         )}
                         {(item.id === 'location' || item.id === 'camera') && (

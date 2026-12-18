@@ -122,16 +122,26 @@ export async function getCountFromServer(refOrQuery) {
 // A marker for `deleteField()` that survives dotted-path expansion.
 const DELETE = Symbol('mock-delete');
 
+// Reads a (possibly dotted) field so sentinels such as increment() see the
+// current nested value — real Firestore resolves the path before applying the
+// sentinel, e.g. update({ 'unreadCounts.uid': increment(1) }).
+function readDeep(target, path) {
+  return path
+    .split('.')
+    .reduce((node, part) => (node == null ? node : node[part]), target);
+}
+
 function resolveValues(target, data) {
   const out = { ...data };
   for (const [key, value] of Object.entries(out)) {
+    const current = readDeep(target, key);
     if (value && value.__sentinel === 'serverTimestamp') out[key] = Timestamp.now();
     else if (value && value.__sentinel === 'increment')
-      out[key] = (Number(target?.[key]) || 0) + value.by;
+      out[key] = (Number(current) || 0) + value.by;
     else if (value && value.__sentinel === 'arrayUnion')
-      out[key] = [...new Set([...(target?.[key] || []), ...value.items])];
+      out[key] = [...new Set([...(current || []), ...value.items])];
     else if (value && value.__sentinel === 'arrayRemove')
-      out[key] = (target?.[key] || []).filter((v) => !value.items.includes(v));
+      out[key] = (current || []).filter((v) => !value.items.includes(v));
     else if (value && value.__sentinel === 'deleteField') out[key] = DELETE;
   }
   return out;

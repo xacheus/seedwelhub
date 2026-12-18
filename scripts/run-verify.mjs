@@ -17,6 +17,7 @@ const UNIT_SUITES = [
   '/scripts/verify-email.mjs',
   '/scripts/verify-auth.mjs',
   '/scripts/verify-brevo.mjs',
+  '/scripts/verify-message-email.mjs',
   '/scripts/verify-android.mjs',
   '/scripts/verify-layout.mjs',
   '/scripts/verify-navigation.mjs',
@@ -32,6 +33,7 @@ const FLOW_SUITES = [
   '/scripts/verify-flows.mjs',
   '/scripts/verify-support.mjs',
   '/scripts/verify-messaging.mjs',
+  '/scripts/verify-messaging-upgrade.mjs',
   '/scripts/verify-groups.mjs',
 ];
 

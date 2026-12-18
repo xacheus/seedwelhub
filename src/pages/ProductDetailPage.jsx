@@ -144,7 +144,16 @@ export default function ProductDetailPage() {
     startConversation(product.ownerId, {
       otherName: sellerName || 'Seller',
       otherPhoto: product.image || '',
-      product: product.id,
+      // The snapshot gives the thread its own context card (image, name,
+      // price) and scopes the conversation to this listing.
+      product: {
+        id: product.id,
+        type: 'product',
+        name: product.name || '',
+        price: Number(product.price) || 0,
+        currency: product.currency || product.businessCurrency || '',
+        image: product.image || product.images?.[0] || '',
+      },
     });
   };
 

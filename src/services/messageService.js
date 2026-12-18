@@ -1,9 +1,25 @@
 import { createDoc, getById, patchDoc, queryOnce } from './_base';
-import { arrayRemove, arrayUnion, deleteField, serverTimestamp, where } from '../firebase/firestore';
+import {
+  arrayRemove,
+  arrayUnion,
+  deleteField,
+  increment,
+  serverTimestamp,
+  where,
+} from '../firebase/firestore';
 import { COLLECTIONS, NOTIFICATION_TYPES } from '../utils/constants';
 import { generateConversationId } from '../utils/ids';
 import { messagePreview } from '../utils/chat';
 import { createNotification } from './notificationService';
+
+// The optional Brevo email ping is loaded lazily: messaging must keep working
+// when the browser Firebase Auth SDK (or the network) is unavailable, and the
+// service layer is exercised on its own in the verification suites.
+function requestMessageEmail(conversationId) {
+  import('../firebase/messageNotifications')
+    .then((mod) => mod.requestMessageEmailNotification(conversationId))
+    .catch(() => {});
+}
 
 const CONVERSATIONS = COLLECTIONS.CONVERSATIONS;
 const MESSAGES = COLLECTIONS.MESSAGES;
@@ -13,10 +29,51 @@ export function getConversation(id) {
   return getById(CONVERSATIONS, id);
 }
 
+/**
+ * Accepts either a product id (legacy callers) or a snapshot
+ * `{ id, name, price, currency, image }` from the product page.
+ */
+export function normalizeConversationContext(product) {
+  if (!product) return null;
+  if (typeof product === 'string') return { type: 'product', id: product };
+  const id = product.id || product.productId;
+  if (!id) return null;
+  return {
+    type: product.type === 'service' ? 'service' : 'product',
+    id,
+    name: product.name || product.title || '',
+    price: product.price ?? null,
+    currency: product.currency || '',
+    image: product.image || product.imageUrl || '',
+  };
+}
+
+/**
+ * Finds or creates the direct conversation for two accounts.
+ *
+ * The document id is deterministic, so the same pair (and, when there is one,
+ * the same product context) can never produce duplicate threads. Product
+ * enquiries are scoped to the listing: asking a seller about two products
+ * keeps two separate conversations instead of mixing them.
+ */
 export async function findOrCreateConversation(userA, userB, { product = null, meta = {} } = {}) {
-  const conversationId = generateConversationId(userA, userB);
+  const context = normalizeConversationContext(product);
+  const conversationId = generateConversationId(userA, userB, context?.id || '');
+
   const existing = await getById(CONVERSATIONS, conversationId);
   if (existing) return existing;
+
+  // Back-compatibility: conversations created before product scoping use the
+  // plain pair id. Reuse one when it is about the same listing (or when no
+  // listing is involved at all) instead of orphaning the history.
+  const legacyId = generateConversationId(userA, userB);
+  if (legacyId !== conversationId) {
+    const legacy = await getById(CONVERSATIONS, legacyId);
+    if (legacy) {
+      const sameListing = !context || legacy.sharedProductId === context.id;
+      if (sameListing) return legacy;
+    }
+  }
 
   const conversation = await createDoc(
     CONVERSATIONS,
@@ -28,11 +85,14 @@ export async function findOrCreateConversation(userA, userB, { product = null, m
       lastMessageAt: serverTimestamp(),
       unreadCounts: { [userA]: 0, [userB]: 0 },
       type: 'direct',
+      context: context || { type: 'direct' },
       typing: {},
       presence: {},
       muted: {},
       blockedBy: {},
-      ...(product ? { sharedProductId: product } : {}),
+      archivedBy: {},
+      deletedFor: {},
+      ...(context ? { sharedProductId: context.id } : {}),
       // Display info per participant (`displayName_<uid>` / `photoURL_<uid>`)
       // so each side of the thread can render the other person.
       ...meta,
@@ -74,8 +134,35 @@ export async function sendMessage({
   text = '',
   type = 'text',
   mediaUrl = '',
+  // Callers that already hold the conversation document (the chat workspace)
+  // pass it in so the participant/block check costs no extra read.
+  conversation = null,
   ...data
 }) {
+  const thread = conversation || (await getById(CONVERSATIONS, conversationId));
+  if (!thread) {
+    const error = new Error('This conversation no longer exists.');
+    error.code = 'conversation/not-found';
+    throw error;
+  }
+
+  const participants = thread.participantIds || thread.participants || [];
+  if (!participants.includes(senderId)) {
+    const error = new Error('You are not a participant in this conversation.');
+    error.code = 'conversation/forbidden';
+    throw error;
+  }
+
+  const otherIds = participants.filter((uid) => uid && uid !== senderId);
+  const blocked = thread.blockedBy || {};
+  if (blocked[senderId] || otherIds.some((uid) => blocked[uid])) {
+    // Enforced here, not only in the composer: the header UI can be bypassed by
+    // calling the service directly, and the recipient may have blocked *me*.
+    const error = new Error('This conversation is blocked. Unblock the user to keep messaging.');
+    error.code = 'conversation/blocked';
+    throw error;
+  }
+
   const message = await createDoc(MESSAGES, {
     conversationId,
     senderId,
@@ -96,10 +183,16 @@ export async function sendMessage({
   // The message itself has already been created, so an unusual failure while
   // updating the preview should not make the composer report a false failure.
   try {
-    await updateConversationLastMessage(conversationId, messagePreview(message));
+    await updateConversationLastMessage(conversationId, messagePreview(message), {
+      recipients: otherIds,
+    });
   } catch (error) {
     console.warn('[SeedwelHub] Message sent but inbox preview was not updated:', error);
   }
+
+  // Optional Brevo email for a recipient who is not in the app. Fire-and-forget
+  // and server-side throttled; failure must never affect the send.
+  requestMessageEmail(conversationId);
 
   // Raise an in-app notification for the other participant(s) so the message
   // lands in the header bell / push pipeline. Best effort and fire-and-forget:
@@ -178,16 +271,52 @@ async function notifyConversationMessageRecipients({
 }
 
 export async function markConversationRead(conversationId, uid) {
-  // In a full implementation this updates per-participant unread counts. Here we
-  // record read-at on the conversation so the unread badge can be derived.
-  return patchDoc(CONVERSATIONS, conversationId, { [`lastReadBy.${uid}`]: serverTimestamp() });
+  return patchDoc(CONVERSATIONS, conversationId, {
+    [`lastReadBy.${uid}`]: serverTimestamp(),
+    // The exact unread badge lives on the conversation; opening the thread
+    // clears this user's counter.
+    [`unreadCounts.${uid}`]: 0,
+  });
 }
 
-export async function updateConversationLastMessage(conversationId, message) {
+/** Archives/unarchives a thread for one user only. */
+export async function archiveConversation(conversationId, uid, archived = true) {
+  if (!uid) throw new Error('Sign in to archive this conversation.');
   return patchDoc(CONVERSATIONS, conversationId, {
+    [`archivedBy.${uid}`]: archived ? serverTimestamp() : deleteField(),
+  });
+}
+
+/**
+ * Deletes a conversation from ONE user's inbox. The other participant keeps
+ * their copy, the messages stay intact, and the next incoming message restores
+ * the thread for whoever removed it.
+ */
+export async function deleteConversationForUser(conversationId, uid) {
+  if (!uid) throw new Error('Sign in to delete this conversation.');
+  return patchDoc(CONVERSATIONS, conversationId, {
+    [`deletedFor.${uid}`]: serverTimestamp(),
+    [`archivedBy.${uid}`]: deleteField(),
+    [`unreadCounts.${uid}`]: 0,
+  });
+}
+
+/**
+ * Updates the inbox preview. When the recipients are known (a direct send) this
+ * also maintains their unread counter and un-hides the thread if they had
+ * deleted it from their own view — a new message always brings it back.
+ */
+export async function updateConversationLastMessage(conversationId, message, { recipients = [] } = {}) {
+  const patch = {
     lastMessage: message,
     lastMessageAt: serverTimestamp(),
-  });
+  };
+  for (const uid of recipients) {
+    if (!uid) continue;
+    patch[`unreadCounts.${uid}`] = increment(1);
+    patch[`deletedFor.${uid}`] = deleteField();
+  }
+  return patchDoc(CONVERSATIONS, conversationId, patch);
 }
 
 // ---------------------------------------------------------------------------

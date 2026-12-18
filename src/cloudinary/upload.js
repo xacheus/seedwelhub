@@ -5,6 +5,10 @@
 // application's cloud name. Because the preset is unsigned, media can be
 // uploaded straight to the client without exposing a private API secret.
 
+import { validateDocumentFile } from '../utils/attachments';
+
+export { MAX_DOCUMENT_BYTES, validateDocumentFile } from '../utils/attachments';
+
 // Public Cloudinary configuration (safe to ship to the browser).
 export const CLOUDINARY_CLOUD_NAME =
   import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'nqyylkmd';
@@ -30,25 +34,6 @@ export function isImageFile(file) {
 
 export function isVideoFile(file) {
   return file && /^video\//.test(file.type);
-}
-
-export function validateUploadFile(file) {
-  if (!file) {
-    throw new Error('Please choose a file to upload.');
-  }
-  if (isImageFile(file)) {
-    if (file.size > MAX_IMAGE_BYTES) {
-      throw new Error('That image is too large. Please choose an image under 10 MB.');
-    }
-    return 'image';
-  }
-  if (isVideoFile(file)) {
-    if (file.size > MAX_VIDEO_BYTES) {
-      throw new Error('That video is too large. Please choose a smaller video.');
-    }
-    return 'video';
-  }
-  throw new Error('This file type is not supported. Please choose an image or video.');
 }
 
 /**
@@ -97,6 +82,31 @@ export async function uploadToCloudinary(file, options = {}) {
     bytes: data.bytes,
     format: data.format,
   };
+}
+
+export function validateUploadFile(file) {
+  if (!file) {
+    throw new Error('Please choose a file to upload.');
+  }
+  if (isImageFile(file)) {
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new Error('That image is too large. Please choose an image under 10 MB.');
+    }
+    return 'image';
+  }
+  if (isVideoFile(file)) {
+    if (file.size > MAX_VIDEO_BYTES) {
+      throw new Error('That video is too large. Please choose a smaller video.');
+    }
+    return 'video';
+  }
+  throw new Error('This file type is not supported. Please choose an image or video.');
+}
+
+/** Validated upload for a chat document (PDF / office / text only). */
+export function uploadDocumentToCloudinary(file) {
+  validateDocumentFile(file);
+  return uploadToCloudinary(file, { resourceType: 'raw' });
 }
 
 // Convenience wrapper for images.

@@ -2,7 +2,7 @@
 
 ## Branding decision
 
-The owner confirmed **Seedwel Hub remains the product brand**. Do not rebrand the website, Capacitor app, email templates, or Android listing to SIDUA. Keep the stable Android application ID `com.seedwelhub.marketplace`.
+The owner confirmed **Seedwel Hub remains the website and email product brand**. The Android wrapper uses the display name `SeedwelHub` and application ID `com.seedhub.app`, explicitly authorized as a new app identity because `com.seedwelhub.marketplace` was published. Do not reuse the legacy ID for this new app or treat it as an in-place update to existing installs.
 
 ## Repository audit (18 December 2026)
 

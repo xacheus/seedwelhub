@@ -15,6 +15,7 @@ const root = process.cwd();
 const UNIT_SUITES = [
   '/scripts/verify-documents.mjs',
   '/scripts/verify-email.mjs',
+  '/scripts/verify-android.mjs',
   '/scripts/verify-layout.mjs',
   '/scripts/verify-navigation.mjs',
   '/scripts/verify-routing.mjs',

@@ -14,10 +14,10 @@ Configure these in **Firebase Console → Authentication → Templates**:
 
 - Product/sender display name: **Seedwel Hub** (never “SIDUA”).
 - Sender address and reply-to: use an address on the verified Seedwel Hub sending domain, once that mailbox/provider has been provisioned. Do not invent an address.
-- Logo asset: `https://seedwelhub.com/Reallogo.png` (use the canonical HTTPS host and ensure the image is publicly reachable by email clients).
+- Logo asset: `https://seedwelhub.vercel.app/Reallogo.png` (use the canonical HTTPS host and ensure the image is publicly reachable by email clients).
 - Brand colors: Seedwel green `#22a53d` / dark green `#178a30`; deep navy `#101f36`; light background `#f6f8fb`.
 - Email-safe typography: Arial, Helvetica, sans-serif. Use a centered, single-column layout, generous spacing, high-contrast text, and a solid-color action button. Avoid relying on external stylesheets, JavaScript, background images, or web fonts.
-- Footer: “Seedwel Hub · Buy. Sell. Manage. Grow.” and a link to `https://seedwelhub.com`. Add a support email only after the owner supplies and verifies the real support mailbox.
+- Footer: “Seedwel Hub · Buy. Sell. Manage. Grow.” and a link to `https://seedwelhub.vercel.app`. Add a support email only after the owner supplies and verifies the real support mailbox.
 
 Use concise subjects such as **Verify your Seedwel Hub email address** and **Reset your Seedwel Hub password**. Explain why the user received the message, what action is needed, and how to request another link. Keep Firebase's generated action link placeholder intact; never substitute a static link, put action codes in analytics, or include passwords, OTPs, bank details, or other secrets in email copy. Keep the provider's plain-text alternative enabled.
 
@@ -25,7 +25,7 @@ Firebase's built-in sender can apply the sender name and message copy but does n
 
 ## Required production configuration and checks
 
-1. Confirm `seedwelhub.com` is owned and served over HTTPS, the logo is publicly available at the URL above, and the actual support/reply-to mailbox is provisioned.
+1. Confirm the production Vercel origin is deployed over HTTPS, the logo is publicly available at the URL above, and the actual support/reply-to mailbox is provisioned.
 2. Add each production/staging web origin that should receive an action-link continuation to Firebase Authentication's **Authorized domains**. The existing project uses Firebase Auth domain `phiko-trading.firebaseapp.com`; confirm the production domain is associated with that same Firebase project.
 3. Configure the Firebase verification and password-reset templates, sender display name, and reply-to. Preserve the provider-issued one-time action link.
 4. If sending from a custom domain, publish the selected provider's SPF and DKIM records and a monitored DMARC policy before changing the sender address. DNS/provider configuration is external to this repository.

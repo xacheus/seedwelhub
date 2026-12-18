@@ -4,6 +4,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import Header from './Header';
 import Footer from './Footer';
+import { routeFromAppUrl } from '../utils/deepLinks';
 
 export default function MainLayout() {
   const location = useLocation();
@@ -40,23 +41,15 @@ export default function MainLayout() {
     };
   }, [location.pathname, navigate]);
 
-  // Handle links opened through the registered seedwelhub:// Android scheme.
+  // Handle custom links and HTTPS app links without accepting external URLs.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return undefined;
     let active = true;
     let urlListener;
     CapacitorApp.addListener('appUrlOpen', ({ url }) => {
       if (!active || typeof url !== 'string') return;
-      try {
-        const deepLink = new URL(url);
-        if (deepLink.protocol !== 'seedwelhub:') return;
-        const route = deepLink.hostname
-          ? `/${deepLink.hostname}${deepLink.pathname === '/' ? '' : deepLink.pathname}${deepLink.search}${deepLink.hash}`
-          : `${deepLink.pathname}${deepLink.search}${deepLink.hash}`;
-        if (route.startsWith('/') && !route.startsWith('//')) navigate(route);
-      } catch {
-        // Invalid external URLs are ignored rather than passed to the router.
-      }
+      const route = routeFromAppUrl(url);
+      if (route) navigate(route);
     }).then((listener) => {
       urlListener = listener;
       if (!active) listener.remove();

@@ -1,4 +1,4 @@
-# Seedwel Hub — https://seedwelhub.com/robots.txt
+# Seedwel Hub — https://seedwelhub.vercel.app/robots.txt
 User-agent: *
 Allow: /
 
@@ -52,4 +52,4 @@ Disallow: /verify-email
 Disallow: /api/
 Disallow: /firebase-messaging-sw.js
 
-Sitemap: https://seedwelhub.com/sitemap.xml
+Sitemap: https://seedwelhub.vercel.app/sitemap.xml

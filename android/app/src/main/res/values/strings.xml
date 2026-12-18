@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Seedwel Hub</string>
-    <string name="title_activity_main">Seedwel Hub</string>
-    <string name="package_name">com.seedwelhub.marketplace</string>
+    <string name="app_name">SeedwelHub</string>
+    <string name="title_activity_main">SeedwelHub</string>
+    <string name="package_name">com.seedhub.app</string>
     <string name="custom_url_scheme">seedwelhub</string>
 </resources>

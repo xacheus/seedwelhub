@@ -455,6 +455,12 @@ check('the hero banner puts the photo in the background behind a scrim', () => {
   assert.match(html, /BUY · SELL · MANAGE · GROW/);
 });
 
+check('hidden hero slides do not mount their photos initially', () => {
+  const html = mount(h(BannerCarousel, {}));
+  const photos = html.match(/<img[^>]*class="banner-slide__bg-img"/g) || [];
+  assert.equal(photos.length, 1);
+});
+
 check('guest homepage CTA invites account creation and marketplace discovery', () => {
   const html = render(h(AuthContext.Provider, {
     value: { user: null, loading: false, businessesLoading: false, isSeller: false, isVerifiedSeller: false },

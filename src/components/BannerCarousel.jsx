@@ -2,11 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { REAL_LOGO } from '../assets';
 import PromoCountdown from './PromoCountdown';
-import produceMarket from '../assets/banners/produce-market.jpg';
-import coffeeBeans from '../assets/banners/coffee-beans.jpg';
-import curatedGoods from '../assets/banners/curated-goods.jpg';
-import coffeeShop from '../assets/banners/coffee-shop.jpg';
-import fashionMarket from '../assets/banners/fashion-market.jpg';
+import produceMarket from '../assets/banners/produce-market-1600.webp';
+import produceMarketSmall from '../assets/banners/produce-market-960.webp';
+import coffeeBeans from '../assets/banners/coffee-beans-1600.webp';
+import coffeeBeansSmall from '../assets/banners/coffee-beans-960.webp';
+import curatedGoods from '../assets/banners/curated-goods-1600.webp';
+import curatedGoodsSmall from '../assets/banners/curated-goods-960.webp';
+import coffeeShop from '../assets/banners/coffee-shop-1600.webp';
+import coffeeShopSmall from '../assets/banners/coffee-shop-960.webp';
+import fashionMarket from '../assets/banners/fashion-market-1600.webp';
+import fashionMarketSmall from '../assets/banners/fashion-market-960.webp';
 
 // Every banner auto-advances after AUTOPLAY_MS. The timer restarts whenever the
 // index changes, so a manual swipe / arrow / dot press always gets a fresh
@@ -15,6 +20,12 @@ const AUTOPLAY_MS = 6000;
 
 // Minimum horizontal drag (in px) before a swipe counts as next/previous.
 const SWIPE_THRESHOLD_PX = 48;
+const EMPTY_BANNERS = [];
+const HERO_SIZES = '(max-width: 1280px) 100vw, 1200px';
+
+function responsiveSrcSet(slide) {
+  return slide.imageSmall ? `${slide.imageSmall} 960w, ${slide.image} 1600w` : undefined;
+}
 
 // The five Seedwel Hub marketplace banners. Each one uses a real marketplace
 // photo (with the Seedwel brand lockup layered on) and the official green /
@@ -36,6 +47,7 @@ const SLIDES = [
       { label: 'Explore Marketplace', to: '/marketplace', variant: 'btn--hero' },
     ],
     image: produceMarket,
+    imageSmall: produceMarketSmall,
     imageAlt: 'Fresh fruit and vegetables arranged in a neighborhood market',
     imageLabel: 'Fresh produce',
     objectPosition: 'center 44%',
@@ -55,6 +67,7 @@ const SLIDES = [
       { label: 'Browse Products', to: '/products', variant: 'btn--hero' },
     ],
     image: fashionMarket,
+    imageSmall: fashionMarketSmall,
     imageAlt: 'Clothing and shoes displayed in a retail store',
     imageLabel: 'Fashion & retail',
     objectPosition: 'center 50%',
@@ -74,6 +87,7 @@ const SLIDES = [
       { label: 'View Businesses', to: '/businesses', variant: 'btn--hero' },
     ],
     image: curatedGoods,
+    imageSmall: curatedGoodsSmall,
     imageAlt: 'Basket of packaged goods in a local specialty shop',
     imageLabel: 'Independent shops',
     objectPosition: 'center 58%',
@@ -93,6 +107,7 @@ const SLIDES = [
       { label: 'Explore Marketplace', to: '/marketplace', variant: 'btn--hero' },
     ],
     image: coffeeShop,
+    imageSmall: coffeeShopSmall,
     imageAlt: 'Products and coffee equipment arranged on shelves in a small shop',
     imageLabel: 'Specialty goods',
     objectPosition: 'center 55%',
@@ -112,6 +127,7 @@ const SLIDES = [
       { label: 'Join Seedwel Hub', to: '/register', variant: 'btn--hero' },
     ],
     image: coffeeBeans,
+    imageSmall: coffeeBeansSmall,
     imageAlt: 'Coffee beans held in the hands of a local producer',
     imageLabel: 'Made to be discovered',
     objectPosition: 'center 48%',
@@ -132,6 +148,7 @@ function toSlide(banner) {
       { label: 'All deals', to: '/deals', variant: 'btn--hero' },
     ],
     image: banner.image,
+    imageSmall: banner.imageSmall,
     imageLabel: banner.businessName || '',
     objectPosition: 'center',
     endsAt: banner.endAt,
@@ -148,14 +165,17 @@ function toSlide(banner) {
  *   vertical page scrolling.
  * - Exposes arrows + dots for keyboard and mouse users.
  */
-export default function BannerCarousel({ promoBanners = [] }) {
+export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
   // Seller promotional banners are prepended so a live campaign is the first
-  // thing a visitor sees, then the evergreen brand banners follow.
-  const slides = useMemo(() => [...promoBanners.map(toSlide), ...SLIDES], [promoBanners]);
+  // thing a visitor sees, then the evergreen brand banners follow. useAsync
+  // starts with null data, so normalize that state as well as an omitted prop.
+  const banners = promoBanners || EMPTY_BANNERS;
+  const slides = useMemo(() => [...banners.map(toSlide), ...SLIDES], [banners]);
   const count = slides.length;
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [paused, setPaused] = useState(false);
+  const [cachedSlides, setCachedSlides] = useState(() => new Set());
   const timerRef = useRef(null);
   // Touch / pointer swipe tracking (started when a horizontal intent is seen).
   const gestureRef = useRef(null);
@@ -165,6 +185,55 @@ export default function BannerCarousel({ promoBanners = [] }) {
   useEffect(() => {
     setIndex((current) => (current < count ? current : 0));
   }, [count]);
+
+  // Keep images for slides the visitor has already seen, but do not create an
+  // image element for every hidden slide on the first render. Native lazy
+  // loading alone is not enough here: hidden slides still occupy the viewport.
+  useEffect(() => {
+    const activeSlide = slides[index];
+    if (!activeSlide) return;
+    setCachedSlides((current) => {
+      if (current.has(activeSlide.id)) return current;
+      const next = new Set(current);
+      next.add(activeSlide.id);
+      return next;
+    });
+  }, [index, slides]);
+
+  // Warm the next image after the initial paint. The idle callback keeps this
+  // from competing with the active hero's download or the route's first render.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.Image !== 'function' || count < 2) {
+      return undefined;
+    }
+    const nextSlide = slides[(index + 1) % count];
+    if (!nextSlide?.image) return undefined;
+
+    let cancelled = false;
+    let idleId = null;
+    let timeoutId = null;
+    const preload = () => {
+      if (cancelled) return;
+      const image = new window.Image();
+      const srcSet = responsiveSrcSet(nextSlide);
+      if (srcSet) {
+        image.srcset = srcSet;
+        image.sizes = HERO_SIZES;
+      }
+      image.src = nextSlide.image;
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(preload, { timeout: 2000 });
+    } else {
+      timeoutId = window.setTimeout(preload, 1200);
+    }
+    return () => {
+      cancelled = true;
+      if (idleId !== null) window.cancelIdleCallback?.(idleId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [count, index, slides]);
 
   const go = useCallback(
     (nextIndex) => {
@@ -296,15 +365,19 @@ export default function BannerCarousel({ promoBanners = [] }) {
                 gradient scrim below so the promotional wording on top stays
                 legible on any photo, on any screen size. */}
             <div className="banner-slide__bg" aria-hidden="true">
-              <img
-                src={slide.image}
-                alt=""
-                className="banner-slide__bg-img"
-                style={{ objectPosition: slide.objectPosition }}
-                draggable={false}
-                loading={i === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-              />
+              {(i === index || cachedSlides.has(slide.id)) && slide.image && (
+                <img
+                  src={slide.image}
+                  srcSet={responsiveSrcSet(slide)}
+                  sizes={slide.imageSmall ? HERO_SIZES : undefined}
+                  alt=""
+                  className="banner-slide__bg-img"
+                  style={{ objectPosition: slide.objectPosition }}
+                  draggable={false}
+                  loading={i === index ? 'eager' : 'lazy'}
+                  decoding="async"
+                />
+              )}
               <div className="banner-slide__scrim" />
             </div>
 

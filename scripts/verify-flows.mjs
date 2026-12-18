@@ -22,6 +22,7 @@ const check = async (name, fn) => {
 
 const C = await import('../src/utils/constants.js');
 const { getMarketplaceStats } = await import('../src/services/marketplaceStatsService.js');
+const { decorateProductsWithPromotions } = await import('../src/services/promotionService.js');
 const { placeOrder, getOrder } = await import('../src/services/orderService.js');
 const { submitPaymentProof, confirmPaymentProof, rejectPaymentProof, markProofUnderReview,
         getPendingProofsForBusiness } = await import('../src/services/paymentProofService.js');
@@ -63,6 +64,26 @@ store.set(C.COLLECTIONS.SERVICES, new Map([
 await check('homepage totals use complete collection counts, not the capped card queries', async () => {
   const stats = await getMarketplaceStats();
   assert.deepEqual(stats, { products: 3, businesses: 2, services: 1 });
+});
+
+await check('preloaded promotions decorate products without another Firestore read', async () => {
+  const now = Date.now();
+  const [decorated] = await decorateProductsWithPromotions(
+    [{ id: 'product-1', price: 500 }],
+    [{
+      id: 'promo-1',
+      productIds: ['product-1'],
+      originalPrice: 500,
+      discountPercent: 20,
+      type: 'percentage',
+      enabled: true,
+      startAt: now - 1000,
+      endAt: now + 3600000,
+    }]
+  );
+  // The promotions collection is intentionally empty. If the decorator ignores
+  // its preloaded argument and queries again, this price stays at 500.
+  assert.equal(decorated.price, 400);
 });
 
 // ===========================================================================

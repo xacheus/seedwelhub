@@ -24,6 +24,7 @@ import { BUSINESS_CATEGORIES } from '../utils/constants';
 import { useMarketLocation } from '../contexts/LocationContext';
 import { useAuth } from '../contexts/AuthContext';
 import { getMarketplaceStats } from '../services/marketplaceStatsService';
+import { friendlyError } from '../utils/firebaseErrors';
 
 function homepageCtaFor({ user, isSeller, isVerifiedSeller, isLoading }) {
   if (isLoading) {
@@ -86,13 +87,33 @@ function homepageCtaFor({ user, isSeller, isVerifiedSeller, isLoading }) {
 }
 
 export default function HomePage() {
-  // Products are decorated with their live promotion in one extra read, so
-  // every section below shows promotional pricing without fetching per card.
-  const products = useAsync(
-    () => getLatestProducts(48).then(decorateProductsWithPromotions),
-    []
-  );
-  const promotions = useAsync(() => getActivePromotions(24), []);
+  // Fetch products and promotions together. The same promotion result feeds
+  // both the campaign cards and product pricing, avoiding a duplicate read.
+  // allSettled keeps a promotions failure from hiding otherwise usable products
+  // (and vice versa), just as the independent requests did before.
+  const marketplace = useAsync(async () => {
+    const [productResult, promotionResult] = await Promise.allSettled([
+      getLatestProducts(48),
+      getActivePromotions(100),
+    ]);
+    const promotions = promotionResult.status === 'fulfilled' ? promotionResult.value : [];
+    const products = productResult.status === 'fulfilled'
+      ? await decorateProductsWithPromotions(productResult.value, promotions)
+      : [];
+
+    return {
+      products,
+      promotions: promotions.slice(0, 24),
+      productError: productResult.status === 'rejected'
+        ? friendlyError(productResult.reason)
+        : null,
+    };
+  }, []);
+  const products = {
+    ...marketplace,
+    data: marketplace.data?.products || null,
+    error: marketplace.error || marketplace.data?.productError || null,
+  };
   const banners = useAsync(() => getActiveBanners(4), []);
   const featuredBusinesses = useAsync(() => getFeaturedBusinesses(6), []);
   const services = useAsync(() => getLatestServices(8), []);
@@ -145,7 +166,7 @@ export default function HomePage() {
     };
   }, [all, locationLabel]);
 
-  const livePromotions = promotions.data || [];
+  const livePromotions = marketplace.data?.promotions || [];
   const accountLoading = authLoading || (Boolean(user) && businessesLoading);
   const homepageCta = homepageCtaFor({
     user,
@@ -180,7 +201,7 @@ export default function HomePage() {
               </div>
             </div>
           </div>
-          <BannerCarousel promoBanners={banners.data || []} />
+          <BannerCarousel promoBanners={banners.data} />
 
           <div className="hero__features">
             <div className="hero__feature">

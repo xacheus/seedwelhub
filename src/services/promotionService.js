@@ -193,16 +193,22 @@ export function deleteBanner(id) {
  * Homepage sections call this so a promoted product shows its promotional
  * price everywhere it appears, without each card fetching for itself.
  */
-export async function decorateProductsWithPromotions(products) {
+export async function decorateProductsWithPromotions(products, preloadedPromotions) {
   const list = Array.isArray(products) ? products : [];
   if (!list.length) return list;
-  let promos = [];
-  try {
-    promos = await getActivePromotions(100);
-  } catch {
-    return list; // promotions are an enhancement — never break the listing
+
+  // Callers that already fetched promotions (notably the homepage) can pass
+  // them in to avoid a second identical Firestore read. Omitting the argument
+  // retains the standalone, one-read behavior for other screens.
+  let promos = preloadedPromotions;
+  if (promos === undefined) {
+    try {
+      promos = await getActivePromotions(100);
+    } catch {
+      return list; // promotions are an enhancement — never break the listing
+    }
   }
-  if (!promos.length) return list;
+  if (!Array.isArray(promos) || !promos.length) return list;
   return list.map((p) => applyPromotion(p, promotionForProduct(p.id, promos)));
 }
 

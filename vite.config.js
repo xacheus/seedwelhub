@@ -30,7 +30,18 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
 
-          // Firebase SDK — large, shared across authenticated surfaces.
+          // Firebase Messaging is loaded on demand. Keep it in its own chunk so
+          // the dynamic import remains a real network boundary instead of being
+          // folded back into the eagerly loaded Auth/Firestore bundle.
+          if (
+            id.includes('node_modules/@firebase/messaging') ||
+            id.includes('node_modules/@firebase/installations') ||
+            id.includes('node_modules/firebase/messaging')
+          ) {
+            return 'firebase-messaging';
+          }
+
+          // Firebase Auth + Firestore — large, shared across authenticated surfaces.
           if (id.includes('node_modules/firebase') || id.includes('@firebase/')) {
             return 'firebase';
           }

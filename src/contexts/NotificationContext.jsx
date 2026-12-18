@@ -58,9 +58,9 @@ export function NotificationProvider({ children }) {
         .then(apply)
         .catch(() => apply([]));
 
-    // Immediate read plus a realtime listener, so the bell/badge updates the
-    // moment a notification is created (order, payment, message, admin action).
-    loadOnce();
+    // The realtime listener delivers its initial snapshot immediately, so a
+    // separate one-time read here would duplicate the same Firestore query.
+    // Keep loadOnce as the permission/network fallback and for foreground pushes.
     const unsubscribe = subscribe(
       COLLECTIONS.NOTIFICATIONS,
       [where('recipientId', '==', user.uid)],

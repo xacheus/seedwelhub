@@ -2,19 +2,18 @@
 // The original brand files are kept with their original filenames and simply
 // re-exported under semantic names. Nothing here renames the files on disk.
 
-// "real logo" — the Seedwel mark/icon used for the header, login, registration
-// and all official Seedwel Hub branding areas.
-import realLogo from './Reallogo.png';
+// UI brands use compact WebP assets: the original mark is still displayed at
+// only a few dozen pixels in most places, so the large PNG is unnecessary for
+// the initial render. The PDF writer imports its original PNG directly so this
+// shared barrel does not pull that asset into the startup graph.
+import realLogoUi from './Reallogo-ui.webp';
+import watermarkLogoUi from './wordmarklogo-ui.webp';
 
-// "watermark logo" — the horizontal SEEDWEL HUB wordmark used for the loading
-// animation, document watermark and free-plan document branding.
-import watermarkLogo from './wordmarklogo.png';
-
-export const REAL_LOGO = realLogo;
-export const WATERMARK_LOGO = watermarkLogo;
+export const REAL_LOGO = realLogoUi;
+export const WATERMARK_LOGO = watermarkLogoUi;
 
 // Semantic, widely-used aliases.
-export const BRAND_LOGO = realLogo;
-export const BRAND_WORDMARK = watermarkLogo;
-export const LOADING_LOGO = watermarkLogo;
-export const WATERMARK = watermarkLogo;
+export const BRAND_LOGO = realLogoUi;
+export const BRAND_WORDMARK = watermarkLogoUi;
+export const LOADING_LOGO = watermarkLogoUi;
+export const WATERMARK = watermarkLogoUi;

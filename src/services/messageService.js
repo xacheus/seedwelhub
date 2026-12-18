@@ -1,15 +1,18 @@
-import { createDoc, getById, patchDoc, queryOnce } from './_base';
+import { col, createDoc, getById, patchDoc, queryOnce } from './_base';
 import {
   arrayRemove,
   arrayUnion,
   deleteField,
   increment,
+  onSnapshot,
+  query,
   serverTimestamp,
   where,
 } from '../firebase/firestore';
 import { COLLECTIONS, NOTIFICATION_TYPES } from '../utils/constants';
 import { generateConversationId } from '../utils/ids';
 import { messagePreview } from '../utils/chat';
+import { timestampMillis } from '../utils/format';
 import { createNotification } from './notificationService';
 
 // The optional Brevo email ping is loaded lazily: messaging must keep working
@@ -112,6 +115,27 @@ export async function getConversationsForUser(uid) {
   return queryOnce(CONVERSATIONS, [
     where('participantIds', 'array-contains', uid),
   ], { orderBy: ['lastMessageAt', 'desc'] });
+}
+
+/**
+ * One live listener for the whole inbox — used by the navigation badge.
+ * Subscribing once at the collection level is cheaper than a listener per
+ * conversation, and the snapshot only carries the caller's conversations.
+ */
+export function subscribeConversations(uid, onData, onError) {
+  if (!uid) return () => {};
+  const target = query(col(CONVERSATIONS), where('participantIds', 'array-contains', uid));
+  return onSnapshot(
+    target,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (timestampMillis(b.lastMessageAt) || 0) - (timestampMillis(a.lastMessageAt) || 0));
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+    }
+  );
 }
 
 /**

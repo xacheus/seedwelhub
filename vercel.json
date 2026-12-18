@@ -6,6 +6,12 @@
   "functions": {
     "api/send-verification.js": {
       "maxDuration": 15
+    },
+    "api/notify-message.js": {
+      "maxDuration": 15
+    },
+    "api/notify-activity.js": {
+      "maxDuration": 15
     }
   },
   "cleanUrls": true,

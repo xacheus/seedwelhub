@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import Image from '../Image';
 import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMenu';
+import ReferenceCard from './ReferenceCard';
 import {
   MESSAGE_TYPES,
   QUICK_REACTIONS,
@@ -338,6 +339,11 @@ export default function MessageBubble({
                   <span className="chat-file__download" aria-hidden="true">⬇</span>
                 </a>
               )}
+
+              {message.reference &&
+                (message.type === MESSAGE_TYPES.QUOTATION || message.type === MESSAGE_TYPES.ORDER) && (
+                  <ReferenceCard reference={message.reference} own={ownMessage} />
+                )}
 
               {message.text && message.type !== MESSAGE_TYPES.STICKER && (
                 <div className="chat-bubble__text">

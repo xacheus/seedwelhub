@@ -16,6 +16,8 @@ export const MESSAGE_TYPES = {
   VOICE: 'voice',
   LOCATION: 'location',
   STICKER: 'sticker',
+  QUOTATION: 'quotation',
+  ORDER: 'order',
   SYSTEM: 'system',
 };
 
@@ -27,6 +29,8 @@ const TYPE_PREVIEWS = {
   [MESSAGE_TYPES.VOICE]: '🎤 Voice message',
   [MESSAGE_TYPES.LOCATION]: '📍 Location',
   [MESSAGE_TYPES.STICKER]: '🎬 Sticker',
+  [MESSAGE_TYPES.QUOTATION]: '🧾 Quotation',
+  [MESSAGE_TYPES.ORDER]: '📦 Order',
   [MESSAGE_TYPES.SYSTEM]: 'ℹ️',
 };
 

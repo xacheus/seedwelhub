@@ -27,7 +27,7 @@ export const MAIN_MENU = [
     items: [
       { id: 'services', to: '/services', icon: '🧰', label: 'Services' },
       { id: 'businesses', to: '/businesses', icon: '🏢', label: 'Businesses' },
-      { id: 'messages', to: '/messages', icon: '💬', label: 'Messages', auth: true },
+      { id: 'messages', to: '/messages', icon: '💬', label: 'Messages', auth: true, badge: 'messages' },
       { id: 'groups', to: '/groups', icon: '👥', label: 'Groups', auth: true },
     ],
   },

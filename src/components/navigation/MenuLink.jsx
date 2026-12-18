@@ -1,12 +1,16 @@
 import { NavLink } from 'react-router-dom';
 import { useNotifications } from '../../contexts/NotificationContext';
+import useUnreadMessages from '../../hooks/useUnreadMessages';
 
-// A single row inside a drawer menu. Supports an optional live badge (used by
-// the Notifications entry) and matches query-string routes like
+// A single row inside a drawer menu. Supports an optional live badge
+// (`notifications` for the bell total, `messages` for unread conversations) and
+// matches query-string routes like
 // `/seller?tab=orders` so the seller sub-entries highlight correctly.
 export default function MenuLink({ item, onNavigate }) {
   const { unreadCount } = useNotifications();
-  const badgeValue = item.badge === 'notifications' ? unreadCount : 0;
+  const messagesUnread = useUnreadMessages(item.badge === 'messages');
+  const badgeValue =
+    item.badge === 'notifications' ? unreadCount : item.badge === 'messages' ? messagesUnread : 0;
   const [pathname, search] = item.to.split('?');
 
   return (

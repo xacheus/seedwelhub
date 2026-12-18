@@ -124,14 +124,89 @@ accounts, check:
    reconnection without duplicates.
 7. `npm run android:debug` for the build; Codemagic for signed artefacts.
 
+## Quotations and orders inside a conversation
+
+Direct threads can share either document from the ⋮ menu
+("Share a quotation" / "Share an order"). The picker lists only documents the
+signed-in user already takes part in; the message stores nothing but
+`reference: { kind, id }`.
+
+The card then loads the document with the **viewer's** credentials, so the
+number, status, total, expiry/payment state and the "Open" link are only shown
+to someone Firestore allows to read it. Everyone else sees "not available to
+your account" — a shared message can never leak a quotation or order snapshot.
+Documents open on `/quotation/:id` and `/order/:id`, where acceptance, payment
+and delivery continue to live.
+
+Message previews show "🧾 Quotation" / "📦 Order" in the inbox, quotes and
+notifications.
+
+## Quotation / order emails
+
+`POST /api/notify-activity` (optional) mails the counterparty when:
+
+| Kind | Events |
+| --- | --- |
+| quotation | `sent`, `accepted`, `rejected` |
+| order | `placed`, `status` (delivery), `payment` |
+
+- the caller is identified from the ID token; the recipient is derived from the
+  document itself (`customerId`/`ownerId`, `buyerId`/`ownerId`, business owner as
+  fallback), never from the request body;
+- `shouldSendActivityEmail()` honours Settings → Notifications → Quotations /
+  Orders and suppresses a repeat of the same event for 30 minutes;
+- unknown kinds/events are rejected, so a crafted request cannot invent a
+  notification type;
+- a missing document and a document that is not yours answer `404` alike, so ids
+  cannot be probed;
+- without Brevo/Admin secrets it answers `501 {configured:false}` and the app
+  behaves exactly as before.
+
+The client pings it lazily from `sendQuotation`, `decideQuotation`, `placeOrder`,
+`updateOrderStatus` and `updateOrderPaymentStatus`, never awaiting it.
+
+## Pagination and read budget
+
+- A thread loads the newest **60** messages, not its whole history; "Load earlier
+  messages" doubles the window (120 → 240 → 480, capped at 600).
+- Polling only runs while the tab is visible and uses the current window.
+- The inbox badge uses **one** collection-level listener for the signed-in user
+  (`subscribeConversations`), not a listener per conversation, and only while a
+  menu showing the badge is mounted.
+
+True cursor pagination (`orderBy createdAt desc` + `limit` + `startAfter`) needs a
+composite index on `messages(conversationId, createdAt)`. That index is not
+deployed, so the current implementation deliberately stays index-free: an
+un-deployed index would fail the whole thread, which is worse than a bounded
+window. Once the index exists, `getMessages` is the only function to change.
+
+## Deployment checklist (required for the above to work in production)
+
+1. **Rules** — `firebase deploy --only firestore:rules`. Until this runs, the old
+   rules reject archive / delete-for-me / unread-count writes.
+2. **API host** — `/api/*` needs a runtime: Vercel (`api/*.js` is auto-detected,
+   `maxDuration` is declared in `vercel.json`) or a Functions rewrite. On plain
+   Firebase Hosting the catch-all rewrite sends `/api/...` to `index.html`, so the
+   endpoints answer HTML and the client quietly falls back to in-app only.
+3. **Brevo** — `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `FIREBASE_SERVICE_ACCOUNT_JSON`,
+   `APP_ALLOWED_ORIGINS`, and a verified sender/domain in Brevo. Without them the
+   two endpoints answer `501` and no mail is sent.
+4. **Cloudinary** — confirm the unsigned preset is allowed to deliver `raw`
+   files (PDF/ZIP delivery must be enabled on the account), otherwise document
+   uploads succeed but downloads 401.
+5. **Notification preferences** — Settings → Notifications already exposes
+   Messages / Orders / Quotations; the endpoints read those exact keys.
+
 ## Still open (not implemented, not simulated)
 
-- **Quotations and orders inside a conversation.** The card design needs a
-  product decision about who may attach which document and which entry point to
-  use (quotation page, order page, or a picker in the chat menu). Nothing was
-  faked: no placeholder messages, no seeded conversations.
-- **Quotation / order-update emails.** `api/notify-message.js` only handles chat
-  messages; the same Brevo transport can carry those events once their triggers
-  exist.
-- **Delivery webhooks.** The endpoint reports "Brevo accepted", not "delivered";
-  webhook verification and delivery records are a separate stage.
+- **Android on-device pass.** Nothing has run on hardware; see the checklist
+  above. Web behaviour is not proof of WebView behaviour.
+- **Two-account end-to-end run** against the deployed stack (needs real Brevo and
+  Cloudinary credentials and network, neither available in this sandbox).
+- **Firestore emulator rules tests.** The rules are verified statically and via
+  the service layer, not by executing them in the emulator.
+- **Group unread counters.** Group chat has no per-member unread count, so the
+  inbox badge covers direct marketplace threads only.
+- **Delivery webhooks.** The endpoints report "Brevo accepted", not "delivered".
+- **Per-sender email caps.** Abusively sharing many documents can still send many
+  emails; the per-document/event window is the only limit today.

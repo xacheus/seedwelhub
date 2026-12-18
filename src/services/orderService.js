@@ -7,6 +7,17 @@ import { formatCurrency } from '../utils/format';
 import { DEFAULT_CURRENCY, currencyCode } from '../utils/constants';
 
 const COL = COLLECTIONS.ORDERS;
+
+// Optional Brevo email for quotation/order events. Lazily imported so the
+// services keep working in contexts without the browser Auth SDK, and never
+// awaited so the write path is unaffected by email delivery.
+function pingActivityEmail(kind, id, event) {
+  if (!id) return;
+  import('../firebase/activityNotifications')
+    .then((mod) => mod.requestActivityEmailNotification({ kind, id, event }))
+    .catch(() => {});
+}
+
 const ITEMS = COLLECTIONS.ORDER_ITEMS;
 
 export function getOrder(id) {
@@ -126,6 +137,8 @@ export async function placeOrder({
     }).catch(() => {});
   }
 
+  pingActivityEmail('order', order.id, 'placed');
+
   await createNotification({
     recipientId: buyerId,
     title: 'Order placed ✅',
@@ -138,11 +151,15 @@ export async function placeOrder({
 }
 
 export async function updateOrderStatus(id, status) {
-  return patchDoc(COL, id, { status });
+  const result = await patchDoc(COL, id, { status });
+  pingActivityEmail('order', id, 'status');
+  return result;
 }
 
 export async function updateOrderPaymentStatus(id, paymentStatus) {
-  return patchDoc(COL, id, { paymentStatus });
+  const result = await patchDoc(COL, id, { paymentStatus });
+  pingActivityEmail('order', id, 'payment');
+  return result;
 }
 
 export function getOrderItems(orderId) {

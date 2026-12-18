@@ -78,6 +78,7 @@ import {
   INVOICE_STATUS_LABELS,
 } from '../utils/constants';
 import { normalizeInvoiceStatus } from '../documents/model';
+import ResponsiveTabs from '../components/ResponsiveTabs';
 import { formatCurrency, formatDate, formatNumber, relativeTime, slugify } from '../utils/format';
 import {
   parseCsv,
@@ -377,18 +378,19 @@ export default function SellerDashboardPage() {
         <StatCard label="Low stock alerts" value={formatNumber(stats.lowStock)} hint={stats.lowStock ? 'Needs restocking' : 'All healthy'} />
       </div>
 
-      <div className="tabs mt-16">
+      <ResponsiveTabs label="Seller dashboard sections" selectedKey={tab} className="mt-16">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
+            aria-pressed={tab === t.id}
             className={`tabs__tab ${tab === t.id ? 'active' : ''}`}
             onClick={() => changeTab(t.id)}
           >
             {t.label}
           </button>
         ))}
-      </div>
+      </ResponsiveTabs>
 
       {tab === 'overview' && (
         <>
@@ -2796,9 +2798,10 @@ function ImportTab({ user, business, showToast, onImported }) {
           address of any photo already hosted online and it will be used as the listing image.
         </p>
 
-        <div className="tabs mt-16">
+        <ResponsiveTabs label="Import type" selectedKey={kind} className="mt-16">
           <button
             type="button"
+            aria-pressed={kind === 'products'}
             className={`tabs__tab ${kind === 'products' ? 'active' : ''}`}
             onClick={() => { setKind('products'); resetPreview(); }}
           >
@@ -2806,12 +2809,13 @@ function ImportTab({ user, business, showToast, onImported }) {
           </button>
           <button
             type="button"
+            aria-pressed={kind === 'inventory'}
             className={`tabs__tab ${kind === 'inventory' ? 'active' : ''}`}
             onClick={() => { setKind('inventory'); resetPreview(); }}
           >
             Inventory
           </button>
-        </div>
+        </ResponsiveTabs>
 
         <ol className="import-steps">
           <li>

@@ -11,6 +11,14 @@ import {
   fetchSignInMethodsForEmail,
 } from 'firebase/auth';
 import { app } from './config';
+import { Capacitor } from '@capacitor/core';
+import { getAuthActionSettings } from '../utils/authEmailLinks';
+import { APP_ORIGIN } from '../utils/constants';
+
+function currentEmailActionOrigin() {
+  if (Capacitor.isNativePlatform()) return APP_ORIGIN;
+  return typeof window !== 'undefined' ? window.location.origin : APP_ORIGIN;
+}
 
 // Single shared Firebase Authentication instance. If you need to use auth in a
 // component, prefer the useAuth hook so that this instance is never duplicated.
@@ -39,13 +47,20 @@ export function syncProfile({ displayName, photoURL }) {
 }
 
 export function sendPasswordReset(email) {
-  return firebaseSendPasswordResetEmail(auth, email);
+  return firebaseSendPasswordResetEmail(
+    auth,
+    email,
+    getAuthActionSettings('resetPassword', currentEmailActionOrigin())
+  );
 }
 
 export function sendVerificationEmail() {
   const user = auth.currentUser;
   if (!user) return Promise.reject(new Error('Not signed in.'));
-  return sendEmailVerification(user);
+  return sendEmailVerification(
+    user,
+    getAuthActionSettings('verifyEmail', currentEmailActionOrigin())
+  );
 }
 
 export function getCurrentUser() {

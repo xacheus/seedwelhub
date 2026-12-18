@@ -33,6 +33,11 @@ export default function LoginPage() {
       <h1 className="auth-card__title">Welcome back</h1>
       <p className="auth-card__subtitle">Log in to your Seedwel Hub account.</p>
 
+      {searchParams.get('passwordReset') === 'complete' && (
+        <div className="form__msg form__msg--success" role="status">
+          Your password has been reset. Sign in with your new password.
+        </div>
+      )}
       {error && <div className="form__msg form__msg--error">{error}</div>}
 
       <form className="form" onSubmit={handleSubmit}>

@@ -14,6 +14,8 @@ const root = process.cwd();
 // Suites that run against the real modules.
 const UNIT_SUITES = [
   '/scripts/verify-documents.mjs',
+  '/scripts/verify-email.mjs',
+  '/scripts/verify-layout.mjs',
   '/scripts/verify-navigation.mjs',
   '/scripts/verify-routing.mjs',
   '/scripts/verify-security.mjs',

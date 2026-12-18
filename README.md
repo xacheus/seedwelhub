@@ -307,7 +307,9 @@ above in — including the anti-tamper cases (inflated "Was" price, forged
 
 ---
 
-## Email deliverability (verification emails landing in Spam)
+## Email deliverability and Seedwel Hub branding
+
+See [docs/email-branding.md](docs/email-branding.md) for the exact Firebase Auth email scope, Seedwel Hub brand tokens, production template checklist, and event coverage boundary.
 
 The verification screen now tells people to check **Inbox** *and*
 **Spam/Junk**, and offers concrete "can't find it?" guidance. **This is a

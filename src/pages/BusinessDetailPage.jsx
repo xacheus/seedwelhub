@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ResponsiveTabs from '../components/ResponsiveTabs';
 import { Link, useParams } from 'react-router-dom';
 import Image from '../components/Image';
 import Badge from '../components/Badge';
@@ -126,17 +127,17 @@ export default function BusinessDetailPage() {
       </div>
 
       {/* Tabs: products / services / reviews */}
-      <div className="tabs mt-16">
-        <button type="button" className={`tabs__tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>
+      <ResponsiveTabs label="Business profile sections" selectedKey={tab} className="mt-16">
+        <button type="button" aria-pressed={tab === 'products'} className={`tabs__tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>
           Products
         </button>
-        <button type="button" className={`tabs__tab ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')}>
+        <button type="button" aria-pressed={tab === 'services'} className={`tabs__tab ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')}>
           Services
         </button>
-        <button type="button" className={`tabs__tab ${tab === 'reviews' ? 'active' : ''}`} onClick={() => setTab('reviews')}>
+        <button type="button" aria-pressed={tab === 'reviews'} className={`tabs__tab ${tab === 'reviews' ? 'active' : ''}`} onClick={() => setTab('reviews')}>
           Reviews {reviews.data ? `(${reviews.data.length})` : ''}
         </button>
-      </div>
+      </ResponsiveTabs>
 
       {tab === 'products' && (
         <>

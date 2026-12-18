@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import ResponsiveTabs from '../components/ResponsiveTabs';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationContext';
 import Spinner from '../components/Spinner';
@@ -79,18 +80,19 @@ export default function NotificationsPage() {
       </div>
 
       {activeFilters.length > 1 && (
-        <div className="tabs">
+        <ResponsiveTabs label="Notification filters" selectedKey={filter}>
           {activeFilters.map((f) => (
             <button
               key={f.id}
               type="button"
+              aria-pressed={filter === f.id}
               className={`tabs__tab ${filter === f.id ? 'active' : ''}`}
               onClick={() => setFilter(f.id)}
             >
               {f.label}
             </button>
           ))}
-        </div>
+        </ResponsiveTabs>
       )}
 
       {loading && <Spinner size="large" />}

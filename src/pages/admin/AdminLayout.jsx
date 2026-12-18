@@ -23,7 +23,7 @@ export default function AdminLayout() {
       </div>
 
       <div className="admin-layout">
-        <nav className="admin-nav">
+        <nav className="admin-nav" aria-label="Administrator sections">
           {LINKS.map((link) => (
             <NavLink
               key={link.to}
@@ -36,6 +36,7 @@ export default function AdminLayout() {
             </NavLink>
           ))}
         </nav>
+        <p className="admin-nav__hint">Scroll or swipe horizontally to see all admin sections.</p>
 
         <div className="admin-content">
           <Outlet />

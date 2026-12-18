@@ -82,12 +82,14 @@ These signing mechanisms are unchanged by the application ID migration.
   runtime permission and device delivery still require testing.
 - **Deep links:** the existing `seedwelhub://` scheme is preserved and
   `seedhub://` is accepted as an alias. HTTPS intent filters cover
-  `seedwelhub.vercel.app` and the legacy `seedwelhub.com` host. Verified Android
-  app links additionally require an `assetlinks.json` at each host's
-  `/.well-known/assetlinks.json`, containing the release signing certificate's
-  SHA-256 fingerprint. No certificate fingerprint is fabricated in this
-  repository; until that file is deployed, custom links still work but verified
-  app-link behavior must not be assumed.
+  `seedwelhub.vercel.app` and the legacy `seedwelhub.com` host. The supplied
+  association is checked in at `public/.well-known/assetlinks.json` for
+  `com.seedwelhub.app` with the JSON-provided SHA-256 fingerprint. This package
+  differs from the configured application ID `com.seedhub.app`; it does not
+  verify links for that app until an authorized matching target is added or the
+  app ID is aligned. Deploy the file to `/.well-known/assetlinks.json` and test
+  both custom and HTTPS links. Custom links still work independently of app-link
+  verification.
 - **Permissions:** Internet, network state, camera, microphone, coarse/fine
   location, and notification permissions are declared. Camera, microphone, and
   location runtime flows need physical-device testing; manifest declarations do

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.seedwelhub.app",
+      "sha256_cert_fingerprints": [
+        "67:13:16:CA:14:06:1D:C2:4C:FE:E0:F0:DF:FC:AA:2E:AF:B6:43:0B:2E:6E:E6:C3:70:AF:CE:AD:16:8A:01:C3"
+      ]
+    }
+  }
+]

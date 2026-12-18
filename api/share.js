@@ -115,7 +115,7 @@ export default async function handler(request, response) {
     return;
   }
 
-  const host = String(request.headers['x-forwarded-host'] || request.headers.host || 'seedwelhub.com').split(',')[0].trim();
+  const host = String(request.headers['x-forwarded-host'] || request.headers.host || 'seedwelhub.vercel.app').split(',')[0].trim();
   const protocol = String(request.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
   const origin = `${protocol}://${host}`;
   const pageUrl = `${origin}/share/${type}/${encodeURIComponent(id)}`;

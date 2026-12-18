@@ -1,4 +1,4 @@
-package com.seedwelhub.marketplace;
+package com.seedhub.app;
 
 import com.getcapacitor.BridgeActivity;
 

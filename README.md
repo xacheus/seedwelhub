@@ -388,8 +388,11 @@ an optimization boundary, not a correctness one.
 ## Android (Capacitor)
 
 The repository now includes the Capacitor Android project and native lifecycle
-support. The package ID is `com.seedwelhub.marketplace` and is intended to remain
-stable for app updates. The native wrapper uses the same Firebase/Firestore and
+support. The Android display name is `SeedwelHub`, the application ID is
+`com.seedhub.app`, and Capacitor loads `https://seedwelhub.vercel.app`. The ID
+change was explicitly authorized as a new app identity because
+`com.seedwelhub.marketplace` was published; it is not an in-place update for
+existing installs. The native wrapper uses the same Firebase/Firestore and
 Cloudinary-backed application rather than a separate demo app.
 
 ```bash

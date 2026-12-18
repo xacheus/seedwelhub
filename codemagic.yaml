@@ -1,6 +1,6 @@
 workflows:
   seedwelhub-android:
-    name: Seedwel Hub Android (APK + AAB)
+    name: SeedwelHub Android (APK + AAB)
     max_build_duration: 60
     # Leave the machine choice to the current Codemagic plan. The previous
     # linux_x2 pin is unavailable on this Personal Account's billing tier.
@@ -8,7 +8,7 @@ workflows:
       node: 24
       java: 17
       vars:
-        APP_ID: com.seedwelhub.marketplace
+        APP_ID: com.seedhub.app
         WEB_DIR: dist
     scripts:
       - name: Install and audit application flows

@@ -1,7 +1,10 @@
 {
-  "appId": "com.seedwelhub.marketplace",
-  "appName": "Seedwel Hub",
+  "appId": "com.seedhub.app",
+  "appName": "SeedwelHub",
   "webDir": "dist",
+  "server": {
+    "url": "https://seedwelhub.vercel.app"
+  },
   "backgroundColor": "#f6f8fb",
   "android": {
     "allowMixedContent": false

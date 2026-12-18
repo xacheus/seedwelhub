@@ -64,6 +64,16 @@ check('manifest retains custom links and accepts both production hosts', () => {
     assert.ok(manifest.includes(value), `missing deep-link value ${value}`);
   }
 });
+check('supplied assetlinks association is included for deployment', () => {
+  const links = JSON.parse(read('public/.well-known/assetlinks.json'));
+  assert.equal(links.length, 1);
+  assert.equal(links[0].relation[0], 'delegate_permission/common.handle_all_urls');
+  assert.equal(links[0].target.namespace, 'android_app');
+  assert.equal(links[0].target.package_name, 'com.seedwelhub.app');
+  assert.deepEqual(links[0].target.sha256_cert_fingerprints, [
+    '67:13:16:CA:14:06:1D:C2:4C:FE:E0:F0:DF:FC:AA:2E:AF:B6:43:0B:2E:6E:E6:C3:70:AF:CE:AD:16:8A:01:C3',
+  ]);
+});
 check('legacy custom deep links resolve to internal routes', () => {
   assert.equal(routeFromAppUrl('seedwelhub://marketplace'), '/marketplace');
   assert.equal(routeFromAppUrl('seedhub://product/p1?ref=share#details'), '/product/p1?ref=share#details');

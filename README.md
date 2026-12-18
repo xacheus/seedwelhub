@@ -137,7 +137,11 @@ fall back to the client-side `ShareLandingPage`.
 
 ## Backend Setup (once, in the Firebase console)
 
-1. **Authentication** — enable **Email/Password** sign-in.
+1. **Authentication** — enable **Email/Password** sign-in, and add every host that
+   serves the app to **Authentication → Settings → Authorized domains**. If login
+   reports “Something went wrong. Please try again.”, follow
+   [`docs/auth-troubleshooting.md`](docs/auth-troubleshooting.md) — the console now
+   logs the exact Firebase code and the setting to fix.
 2. **Firestore** — create a database; deploy the rules in `firestore.rules`.
 3. **Cloud Messaging** — create a Web Push (FCM) project and set the **public
    VAPID key** in `.env` (`VITE_FIREBASE_VAPID_PUBLIC_KEY`). The private key stays

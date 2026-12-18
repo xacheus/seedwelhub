@@ -10,10 +10,11 @@ import {
   applyActionCode,
   fetchSignInMethodsForEmail,
 } from 'firebase/auth';
-import { app } from './config';
+import firebaseConfig, { app } from './config';
 import { Capacitor } from '@capacitor/core';
 import { getAuthActionSettings } from '../utils/authEmailLinks';
 import { APP_ORIGIN } from '../utils/constants';
+import { AUTH_ERROR_MESSAGES, describeAuthError } from '../utils/authErrors';
 
 function currentEmailActionOrigin() {
   if (Capacitor.isNativePlatform()) return APP_ORIGIN;
@@ -80,29 +81,46 @@ export async function checkEmailExists(email) {
   }
 }
 
-// Maps raw Firebase Auth error codes to friendly, user-facing messages.
-// We never surface raw Firebase error codes to users.
-export const AUTH_ERROR_MESSAGES = {
-  'auth/invalid-email': 'Please enter a valid email address.',
-  'auth/user-disabled': 'This account has been disabled. Please contact support.',
-  'auth/user-not-found': 'Account not found. Please check your email address.',
-  'auth/wrong-password': 'Incorrect email/password. Please try again.',
-  'auth/invalid-credential': 'Incorrect email/password. Please try again.',
-  'auth/invalid-login-credentials': 'Incorrect email/password. Please try again.',
-  'auth/email-already-in-use': 'This email is already registered. Please log in instead.',
-  'auth/weak-password': 'Your password must be at least 6 characters long.',
-  'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.',
-  'auth/network-request-failed': 'Network problem. Please check your connection and retry.',
-  'auth/popup-closed-by-user': 'The sign-in window was closed. Please try again.',
-  'auth/operation-not-allowed': 'This sign-in method is currently not allowed.',
-  'auth/requires-recent-login': 'Please sign in again before performing this action.',
-};
+// Raw Firebase Auth error codes are mapped to friendly, actionable messages in
+// `src/utils/authErrors.js` (pure, unit-tested). We never surface a raw code to
+// users, but we *do* log the code plus fix-it guidance to the console so a
+// failure is diagnosable instead of ending at "Something went wrong.".
+export { AUTH_ERROR_MESSAGES };
+
+function authContext() {
+  const hasWindow = typeof window !== 'undefined';
+  return {
+    projectId: firebaseConfig.projectId,
+    hostname: hasWindow ? window.location.hostname : '',
+    origin: hasWindow ? window.location.origin : APP_ORIGIN,
+  };
+}
+
+/**
+ * Full diagnostics for an auth failure: a user-safe message, the raw code and
+ * a developer hint. Used by the auth screens so the cause can be shown in
+ * development (`?authDebug=1`) and logged to the console in production.
+ */
+export function authErrorInfo(error) {
+  const info = describeAuthError(error, authContext());
+  // Log once per failure: the raw code and the exact console setting to fix.
+  // Credential mistakes are expected user input and stay quiet.
+  if (typeof console !== 'undefined' && info.kind !== 'credentials') {
+    console.error(
+      `[SeedwelHub auth] ${info.kind} failure (${info.code || 'no code'})`,
+      error?.message ? `— ${error.message}` : '',
+      info.hint
+    );
+  }
+  return info;
+}
 
 export function friendlyAuthError(error) {
-  if (!error) return 'Something went wrong. Please try again.';
-  const code = error.code || error.message;
-  return AUTH_ERROR_MESSAGES[code] || 'Something went wrong. Please try again.';
+  return authErrorInfo(error).message;
 }
+
+// Exported for callers that only have an error object and no Firebase context.
+export { describeAuthError };
 
 export function isEmailVerified() {
   const user = auth.currentUser;

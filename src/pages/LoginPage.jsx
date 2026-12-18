@@ -1,28 +1,37 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { signIn, friendlyAuthError } from '../firebase/auth';
+import { signIn, authErrorInfo } from '../firebase/auth';
 import { useToast } from '../contexts/ToastContext';
+import { GENERIC_AUTH_MESSAGE } from '../utils/authErrors';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  // The full description (message + kind + raw code) so the cause of a failure
+  // is available to diagnostics instead of being lost in a catch block.
+  const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get('redirect');
   const { showToast } = useToast();
 
+  // Show the underlying Firebase code only in development, or when the owner
+  // explicitly asks for it with ?authDebug=1. Regular users only ever see the
+  // friendly message.
+  const showAuthDebug =
+    import.meta.env.DEV || searchParams.get('authDebug') === '1';
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setError('');
+    setError(null);
     setLoading(true);
     try {
       await signIn(email.trim(), password);
       showToast('Welcome back to Seedwel Hub!', 'success');
       navigate(redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/');
     } catch (err) {
-      setError(friendlyAuthError(err));
+      setError(authErrorInfo(err));
     } finally {
       setLoading(false);
     }
@@ -38,7 +47,14 @@ export default function LoginPage() {
           Your password has been reset. Sign in with your new password.
         </div>
       )}
-      {error && <div className="form__msg form__msg--error">{error}</div>}
+      {error && (
+        <div className="form__msg form__msg--error" role="alert">
+          {error.message || GENERIC_AUTH_MESSAGE}
+          {showAuthDebug && error.code && (
+            <p className="form__msg__detail">Error code: {error.code}</p>
+          )}
+        </div>
+      )}
 
       <form className="form" onSubmit={handleSubmit}>
         <div className="form__group">

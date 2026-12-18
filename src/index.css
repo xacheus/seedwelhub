@@ -595,6 +595,15 @@ a.card:hover {
 .form__msg--error { background: var(--danger-bg); color: var(--danger); }
 .form__msg--success { background: var(--success-bg); color: var(--success); }
 .form__msg--info { background: var(--info-bg); color: var(--info); }
+/* Raw diagnostic code shown only with ?authDebug=1 (or in development). */
+.form__msg__detail {
+  margin: 8px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
 
 .checkbox-row {
   display: flex;

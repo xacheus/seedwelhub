@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 const { getPaymentInstructionsForBuyer } = await import('../src/services/sellerPaymentService.js');
 
 let passed = 0;
@@ -92,6 +92,22 @@ await check('seller payment types declare required fields', () => {
   assert.ok(bank.fields.some(f => f.id === 'accountNumber' && f.required));
   const momo = C.sellerPaymentMethodType('mobile_money');
   assert.ok(momo.fields.some(f => f.id === 'phoneNumber' && f.required));
+});
+
+console.log('\nANDROID RESOURCE INTEGRITY');
+await check('Android values XML has no duplicate color resource names', async () => {
+  const valuesDir = new URL('../android/app/src/main/res/values/', import.meta.url);
+  const files = (await readdir(valuesDir)).filter((file) => file.endsWith('.xml'));
+  const definitions = new Map();
+  for (const file of files) {
+    const xml = await readFile(new URL(file, valuesDir), 'utf8');
+    for (const [, name] of xml.matchAll(/<color\b[^>]*\bname="([^"]+)"/g)) {
+      definitions.set(name, [...(definitions.get(name) || []), file]);
+    }
+  }
+  const duplicates = [...definitions.entries()].filter(([, sources]) => sources.length > 1);
+  assert.deepEqual(duplicates, [], `Duplicate Android colors: ${JSON.stringify(duplicates)}`);
+  assert.deepEqual(definitions.get('ic_launcher_background')?.length, 1);
 });
 
 const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');

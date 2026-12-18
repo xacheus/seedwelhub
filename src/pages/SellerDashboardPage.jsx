@@ -13,7 +13,6 @@ import {
   getOrdersByBusiness,
   getOrdersByOwner,
   updateOrderStatus,
-  updateOrderPaymentStatus,
 } from '../services/orderService';
 import {
   getQuotationsByBusiness,
@@ -34,7 +33,6 @@ import {
 import {
   getReceiptsByBusiness,
   createReceipt,
-  generateReceiptForOrder,
 } from '../services/receiptService';
 import { getProofsByBusiness } from '../services/paymentProofService';
 import { createNotification } from '../services/notificationService';
@@ -830,39 +828,6 @@ function OrdersTab({ user, business }) {
     }
   };
 
-  const updatePayment = async (order, paymentStatus) => {
-    try {
-      await updateOrderPaymentStatus(order.id, paymentStatus);
-
-      // Confirming payment here must produce the same result as confirming a
-      // payment proof: the buyer gets an automatically generated receipt.
-      if (paymentStatus === PAYMENT_STATUS.CONFIRMED) {
-        const receipt = await generateReceiptForOrder(
-          { ...order, paymentStatus },
-          { business }
-        ).catch(() => null);
-        refresh();
-        showToast(
-          receipt
-            ? `Payment confirmed. Receipt ${receipt.receiptNumber} issued.`
-            : `${order.orderNumber} payment → ${paymentStatus}.`,
-          'success'
-        );
-        return;
-      }
-
-      refresh();
-      showToast(`${order.orderNumber} payment → ${paymentStatus}.`, 'success');
-      notifyBuyer(
-        order,
-        'Payment update 💳',
-        `The payment for your order ${order.orderNumber} was marked ${paymentStatus}.`
-      );
-    } catch (err) {
-      showToast(err.message || 'Could not update the payment status.', 'error');
-    }
-  };
-
   // Raise a draft invoice from an unpaid order, then send it for review.
   const raiseInvoice = async (order) => {
     setInvoicing(order.id);
@@ -918,20 +883,7 @@ function OrdersTab({ user, business }) {
                 <td>{order.buyerName || '—'}</td>
                 <td>{formatCurrency(order.total, order.currency)}</td>
                 <td>
-                  {canManage(order) ? (
-                    <select
-                      className="form__select"
-                      value={order.paymentStatus || PAYMENT_STATUS.PENDING}
-                      onChange={(e) => updatePayment(order, e.target.value)}
-                      aria-label={`Payment status for ${order.orderNumber}`}
-                    >
-                      <option value={PAYMENT_STATUS.PENDING}>Pending</option>
-                      <option value={PAYMENT_STATUS.CONFIRMED}>Confirmed</option>
-                      <option value={PAYMENT_STATUS.REJECTED}>Rejected</option>
-                    </select>
-                  ) : (
-                    <StatusBadge status={order.paymentStatus} />
-                  )}
+                  <StatusBadge status={order.paymentStatus} />
                 </td>
                 <td>
                   {canManage(order) ? (

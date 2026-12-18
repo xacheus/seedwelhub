@@ -17,7 +17,7 @@ npm run android:release
 
 ## Codemagic
 
-`codemagic.yaml` builds and verifies the web app, syncs Capacitor, then runs `assembleRelease bundleRelease`. It publishes APK and AAB artifacts. An unsigned release is suitable for CI/build validation only, not distribution through Google Play.
+`codemagic.yaml` builds and verifies the web app, syncs Capacitor, then runs `assembleRelease bundleRelease`. It publishes APK and AAB artifacts. The workflow intentionally does not pin an `instance_type`; Codemagic selects its default machine instead of requiring a machine tier that may not be included in a Personal Account billing plan. If Codemagic still reports that its default machine is unavailable, the account owner must enable a compatible machine/billing tier in Codemagic before a build can start. An unsigned release is suitable for CI/build validation only, not distribution through Google Play.
 
 For signed releases, store these values in Codemagic's encrypted environment variables (never in Git):
 

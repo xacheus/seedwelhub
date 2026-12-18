@@ -7262,3 +7262,205 @@ button, .btn { overflow-wrap: anywhere; }
   .chat-inbox__search { flex-basis: 100%; max-width: none; }
   .chat-inbox__action { padding: 10px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Chat pagination
+   The thread keeps a bounded window of messages and grows it on demand, so a
+   long conversation never re-reads its entire history on every poll.
+--------------------------------------------------------------------------- */
+.chat-load-earlier {
+  display: flex;
+  justify-content: center;
+  padding: 6px 12px;
+  background: var(--surface, #fff);
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  flex: 0 0 auto;
+}
+
+.chat-load-earlier .btn {
+  font-size: 0.82rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Quotation / order cards inside a conversation
+   The message stores only a reference; the card loads the document with the
+   viewer's own permissions and degrades to "unavailable" when they cannot read
+   it.
+--------------------------------------------------------------------------- */
+.chat-reference {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: rgba(16, 31, 54, 0.04);
+  max-width: 100%;
+}
+
+.chat-reference--own {
+  background: rgba(34, 165, 61, 0.08);
+  border-color: rgba(34, 165, 61, 0.25);
+}
+
+.chat-reference--unavailable {
+  opacity: 0.75;
+}
+
+.chat-reference__icon {
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.chat-reference__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-reference__body strong {
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-reference__body small {
+  font-size: 0.75rem;
+  color: var(--text-muted, #5b6b82);
+  overflow-wrap: anywhere;
+}
+
+.chat-reference__meta {
+  opacity: 0.85;
+}
+
+.chat-reference__open {
+  margin-left: auto;
+  align-self: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--brand, #22a53d);
+  white-space: nowrap;
+}
+
+/* Quotation / order picker */
+.ref-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 18, 30, 0.55);
+}
+
+.ref-picker__card {
+  width: min(420px, 100%);
+  max-height: min(80vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #fff);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(10, 18, 30, 0.25);
+  overflow: hidden;
+}
+
+.ref-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 8px;
+}
+
+.ref-picker__head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ref-picker__head button {
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  cursor: pointer;
+  color: var(--text-muted, #5b6b82);
+}
+
+.ref-picker__hint {
+  margin: 0;
+  padding: 0 16px 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted, #5b6b82);
+}
+
+.ref-picker__state {
+  padding: 18px 16px;
+  font-size: 0.86rem;
+  color: var(--text-muted, #5b6b82);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ref-picker__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.ref-picker__list li + li {
+  margin-top: 6px;
+}
+
+.ref-picker__list button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--surface, #fff);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ref-picker__list button:hover,
+.ref-picker__list button:focus-visible {
+  border-color: var(--brand, #22a53d);
+}
+
+.ref-picker__title {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.ref-picker__meta {
+  font-size: 0.76rem;
+  color: var(--text-muted, #5b6b82);
+}
+
+.ref-picker__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 16px 16px;
+  border-top: 1px solid var(--border, #e5e7eb);
+}
+
+@media (max-width: 480px) {
+  .ref-picker {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .ref-picker__card {
+    width: 100%;
+    max-height: 85vh;
+    border-radius: 16px 16px 0 0;
+  }
+}

@@ -18,6 +18,7 @@ const UNIT_SUITES = [
   '/scripts/verify-auth.mjs',
   '/scripts/verify-brevo.mjs',
   '/scripts/verify-message-email.mjs',
+  '/scripts/verify-activity-email.mjs',
   '/scripts/verify-android.mjs',
   '/scripts/verify-layout.mjs',
   '/scripts/verify-navigation.mjs',

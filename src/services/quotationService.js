@@ -7,6 +7,17 @@ import { createNotification } from './notificationService';
 
 const COL = COLLECTIONS.QUOTATIONS;
 
+// Optional Brevo email for quotation/order events. Lazily imported so the
+// services keep working in contexts without the browser Auth SDK, and never
+// awaited so the write path is unaffected by email delivery.
+function pingActivityEmail(kind, id, event) {
+  if (!id) return;
+  import('../firebase/activityNotifications')
+    .then((mod) => mod.requestActivityEmailNotification({ kind, id, event }))
+    .catch(() => {});
+}
+
+
 export function getQuotation(id) {
   return getById(COL, id);
 }
@@ -237,6 +248,8 @@ export async function sendQuotation(quotation, payload = {}) {
     }).catch(() => {});
   }
 
+  pingActivityEmail('quotation', quotation.id, 'sent');
+
   return { ...quotation, ...payload, items, total, status: QUOTATION_STATUS.SENT };
 }
 
@@ -264,6 +277,7 @@ export async function decideQuotation(quotation, accepted, { note = '' } = {}) {
     buyerResponse: note,
     decidedAt: serverTimestamp(),
   });
+  pingActivityEmail('quotation', quotation.id, accepted ? 'accepted' : 'rejected');
 
   const sellerId = quotation.ownerId;
   if (sellerId) {

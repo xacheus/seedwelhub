@@ -13,6 +13,7 @@ import CameraModal from './CameraModal';
 import ForwardDialog from './ForwardDialog';
 import CallOverlay from './CallOverlay';
 import Lightbox from './Lightbox';
+import ReferencePicker from './ReferencePicker';
 import GroupPhotoEditor from './GroupPhotoEditor';
 import {
   GroupInfoBlock,
@@ -73,6 +74,7 @@ import {
   validateUploadFile,
 } from '../../cloudinary/upload';
 import { friendlyError } from '../../utils/firebaseErrors';
+import { REFERENCE_KINDS } from '../../utils/references';
 import {
   MESSAGE_TYPES,
   fileMessages,
@@ -148,6 +150,12 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   const [messagesLoading, setMessagesLoading] = useState(true);
   const [messagesError, setMessagesError] = useState(null);
   const [members, setMembers] = useState([]); // group membership docs
+  // How many messages the thread keeps in memory. The first paint loads the
+  // newest 60 — not the whole history — and "Load earlier" doubles it. Polling
+  // respects the same window, so a long conversation no longer re-reads every
+  // message every few seconds.
+  const [pageSize, setPageSize] = useState(60);
+  const pageSizeRef = useRef(60);
   const [pendingMessages, setPendingMessages] = useState([]);
   const pollTimer = useRef(null);
   const pollingRef = useRef(false);
@@ -174,6 +182,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   const [reportState, setReportState] = useState(null); // { target: 'message'|'group', message? }
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [confirmState, setConfirmState] = useState(null); // { kind, message? }
+  const [referencePicker, setReferencePicker] = useState(null); // 'quotation' | 'order'
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerItems, setDrawerItems] = useState([]);
   const [drawerLoading, setDrawerLoading] = useState(false);
@@ -209,7 +218,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       setMeta(metaDoc);
 
       const [freshMessages, freshMembers] = await Promise.all([
-        mode === 'direct' ? getMessages(id, 200, viewerId) : getGroupMessages(id),
+        mode === 'direct' ? getMessages(id, pageSizeRef.current, viewerId) : getGroupMessages(id),
         mode === 'group' ? getGroupMembers(id) : Promise.resolve([]),
       ]);
       setMembers(freshMembers);
@@ -233,6 +242,16 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       setMessagesLoading(false);
     }
   }, [id, mode, viewerId]);
+
+  // Pagination: widen the in-memory window, then refetch it once. Repeated
+  // taps keep doubling up to 600 messages, which is far beyond any thread this
+  // marketplace produces in a session.
+  const loadEarlier = useCallback(() => {
+    if (pageSizeRef.current >= 600) return;
+    pageSizeRef.current = Math.min(600, pageSizeRef.current * 2);
+    setPageSize(pageSizeRef.current);
+    poll();
+  }, [poll]);
 
   useEffect(() => {
     poll();
@@ -481,6 +500,23 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       }
     },
     [direct, id, pushPending, poll, showToast, viewerId]
+  );
+
+  // Attach a quotation or order to the conversation. Only the reference is
+  // stored; the card resolves the document with each viewer's own permissions.
+  const shareReference = useCallback(
+    ({ kind, id: referenceId }) => {
+      setReferencePicker(null);
+      if (!referenceId) return;
+      doSend({
+        senderId: viewerId,
+        senderName: myName,
+        text: '',
+        type: kind === REFERENCE_KINDS.ORDER ? MESSAGE_TYPES.ORDER : MESSAGE_TYPES.QUOTATION,
+        reference: { kind, id: referenceId },
+      });
+    },
+    [doSend, myName, viewerId]
   );
 
   const sendText = useCallback(
@@ -1093,6 +1129,8 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
     ];
     if (direct) {
       items.push(
+        { icon: '🧾', label: 'Share a quotation', onClick: () => setReferencePicker(REFERENCE_KINDS.QUOTATION) },
+        { icon: '📦', label: 'Share an order', onClick: () => setReferencePicker(REFERENCE_KINDS.ORDER) },
         { icon: '🚫', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock, danger: !blockedByMe },
         { icon: '🧹', label: 'Clear conversation', onClick: () => setConfirmState({ kind: 'clear' }), danger: true },
         { icon: '🚩', label: 'Report', onClick: () => setReportState({ target: 'conversation' }), danger: true },
@@ -1413,6 +1451,19 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         </div>
       )}
 
+      {messages.length >= pageSize && (
+        <div className="chat-load-earlier">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={loadEarlier}
+            disabled={messagesLoading || pageSize >= 600}
+          >
+            Load earlier messages
+          </button>
+        </div>
+      )}
+
       <MessageList
         ref={listRef}
         key={`${mode}-${id || 'new'}`}
@@ -1556,6 +1607,15 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
           onSave={handleSaveGroupPhoto}
         />
       )}
+      {referencePicker && (
+        <ReferencePicker
+          kind={referencePicker}
+          viewerId={viewerId}
+          onClose={() => setReferencePicker(null)}
+          onPick={shareReference}
+        />
+      )}
+
       <Lightbox src={lightbox?.src} caption={lightbox?.caption} onClose={() => setLightbox(null)} />
       <CallOverlay call={call} onClose={() => setCall(null)} />
 

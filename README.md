@@ -35,6 +35,8 @@ src/
 ├── App.jsx
 ├── index.css
 └── main.jsx
+api/                           # Vercel serverless: social share page + verification email
+server/                        # server-only helpers (Firebase Admin, Brevo, templates)
 public/
 └── firebase-messaging-sw.js    # FCM service worker
 firestore.rules                 # Firestore security rules
@@ -128,6 +130,7 @@ fall back to the client-side `ShareLandingPage`.
 | `npm run build` succeeds | required |
 | Firestore rules deployed (`firestore.rules`) | required |
 | Firebase Auth: Email/Password enabled | required |
+| Brevo verification email (`api/send-verification`, server secrets) | optional — falls back to Firebase's sender |
 | Cloudinary unsigned `seedwel` preset | required |
 | FCM web push + public VAPID key | optional (push) |
 | Custom domain + HTTPS | recommended |
@@ -146,7 +149,14 @@ fall back to the client-side `ShareLandingPage`.
 3. **Cloud Messaging** — create a Web Push (FCM) project and set the **public
    VAPID key** in `.env` (`VITE_FIREBASE_VAPID_PUBLIC_KEY`). The private key stays
    in the Firebase console. Deploy `firebase-messaging-sw.js` via `public/`.
-4. **Cloudinary** — the app uses the existing **unsigned** `seedwel` upload preset
+4. **Brevo (verification email)** — set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, a
+   Firebase Admin credential (`FIREBASE_SERVICE_ACCOUNT_JSON`, or the split
+   `FIREBASE_*` fields) and `APP_ALLOWED_ORIGINS` in the host's encrypted
+   environment, and authenticate the sending domain in Brevo. Verification mail
+   then goes out from your own domain; without these variables the app
+   automatically falls back to Firebase's sender. Full walkthrough:
+   [`docs/brevo-email.md`](docs/brevo-email.md).
+5. **Cloudinary** — the app uses the existing **unsigned** `seedwel` upload preset
    with cloud `nqyylkmd`. **Cloudinary has no folders** — do not create or require
    any folders. (If the preset is not unsigned, switch it to unsigned in the
    Cloudinary console so client uploads work without an API secret.)

@@ -55,9 +55,74 @@ export function sendPasswordReset(email) {
   );
 }
 
-export function sendVerificationEmail() {
+// Verification mail is sent by the server endpoint (Firebase Admin generates
+// the link, Brevo delivers it). When that endpoint is not configured — local
+// development, a preview without secrets, or a deployment that hasn't set the
+// Brevo keys yet — we transparently fall back to Firebase's own sender so signup
+// never dead-ends. See api/send-verification.js and docs/brevo-email.md.
+function verificationEndpoint() {
+  const override = import.meta.env.VITE_VERIFICATION_API_URL;
+  if (override) return override;
+  // The Capacitor build serves the SPA from https://localhost, where a relative
+  // /api path would not exist — it must call the deployed site instead.
+  return Capacitor.isNativePlatform()
+    ? `${APP_ORIGIN}/api/send-verification`
+    : '/api/send-verification';
+}
+
+async function requestServerVerificationEmail(user) {
+  let token;
+  try {
+    token = await user.getIdToken();
+  } catch {
+    return 'fallback';
+  }
+  if (!token) return 'fallback';
+
+  let response;
+  try {
+    response = await fetch(verificationEndpoint(), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    // Offline, blocked, or no server in dev — use Firebase's sender.
+    return 'fallback';
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  // A static host answers unknown routes with index.html.
+  if (!contentType.includes('application/json')) return 'fallback';
+
+  if (response.ok) {
+    const body = await response.json().catch(() => null);
+    return body?.sent ? 'sent' : 'fallback';
+  }
+  if (response.status === 429) return 'rate-limited';
+  if (response.status === 404 || response.status === 501) return 'fallback';
+
+  // Delivery or server failure: log the status (no recipient, no link) and let
+  // Firebase deliver instead of failing the user's signup.
+  console.warn(`[SeedwelHub auth] Brevo verification endpoint returned ${response.status}; falling back to Firebase.`);
+  return 'fallback';
+}
+
+export async function sendVerificationEmail() {
   const user = auth.currentUser;
   if (!user) return Promise.reject(new Error('Not signed in.'));
+
+  const outcome = await requestServerVerificationEmail(user);
+  if (outcome === 'sent') return undefined;
+  if (outcome === 'rate-limited') {
+    const error = new Error('Too many verification emails requested.');
+    error.code = 'auth/too-many-requests';
+    throw error;
+  }
+
   return sendEmailVerification(
     user,
     getAuthActionSettings('verifyEmail', currentEmailActionOrigin())

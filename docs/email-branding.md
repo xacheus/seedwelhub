@@ -2,9 +2,23 @@
 
 ## What the application sends today
 
-The repository has no SMTP client, email-provider SDK, Cloud Function, or server-side mail API. The only outgoing email actions currently implemented are Firebase Authentication's **email verification** and **password reset** messages. Orders, quotations, payment confirmation, product updates, and administrative activity currently use in-app notifications; no transactional email is sent for those events. There is no OTP email flow.
+The repository contains exactly one server-side mail path: `POST /api/send-verification`
+(`api/send-verification.js`) delivers the **email-verification** message through
+**Brevo** (see `docs/brevo-email.md`). The Firebase Admin SDK generates the action
+link, so Firebase still owns the single-use, expiry-checked code. There is no SMTP
+client, no other transactional email, and no OTP flow: orders, quotations, payment
+confirmation, product updates and administrative activity use in-app
+notifications only.
 
-`src/firebase/auth.js` is the shared account-email entry point. Both Firebase Auth actions now carry a fixed, same-site continuation URL, and both web and Capacitor clients use the public Seedwel Hub website as the continuation origin. The Firebase action code remains provider-generated, single-use, and expiry-checked. Registration now reports a verification-send failure separately from the already-successful account creation and offers a retry on the verification screen.
+`src/firebase/auth.js` is the shared account-email entry point. Verification mail
+is attempted through the Brevo endpoint first and **falls back automatically** to
+Firebase's own sender when the server secret is not configured (local dev,
+previews, or a deployment without the keys), so signup never dead-ends. Password
+reset is still sent by Firebase, and both actions carry a fixed, same-site
+continuation URL so web and Capacitor clients land on the branded screens. The
+Firebase action code remains provider-generated, single-use and expiry-checked.
+Registration reports a verification-send failure separately from the
+already-successful account creation and offers a retry on the verification screen.
 
 The Firebase Console owns the actual delivery, sender, subject, and message template. Those project settings cannot be safely changed from this browser-only repository; no email credentials or production Firebase Console access are present here.
 

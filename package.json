@@ -26,6 +26,7 @@
     "@capacitor/splash-screen": "^7.0.5",
     "@capacitor/status-bar": "^7.0.6",
     "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "jspdf": "^4.2.1",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",

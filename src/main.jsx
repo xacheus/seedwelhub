@@ -41,11 +41,26 @@ function restoreDeepLink() {
 restoreDeepLink();
 
 function Root() {
-  const [introDone, setIntroDone] = useState(false);
+  const [introDone, setIntroDone] = useState(() => {
+    try {
+      return sessionStorage.getItem('seedwel:intro-seen') === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const finishIntro = () => {
+    try {
+      sessionStorage.setItem('seedwel:intro-seen', 'true');
+    } catch {
+      // The intro is decorative; storage restrictions must never block the app.
+    }
+    setIntroDone(true);
+  };
 
   return (
     <>
-      {!introDone && <AppIntro onDone={() => setIntroDone(true)} />}
+      {!introDone && <AppIntro onDone={finishIntro} />}
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>

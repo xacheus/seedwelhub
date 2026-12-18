@@ -1,0 +1,39 @@
+workflows:
+  seedwelhub-android:
+    name: Seedwel Hub Android (APK + AAB)
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      node: 24
+      java: 17
+      vars:
+        APP_ID: com.seedwelhub.marketplace
+        WEB_DIR: dist
+    scripts:
+      - name: Install and audit application flows
+        script: |
+          npm ci
+          npm run verify
+      - name: Build production web bundle
+        script: npm run build
+      - name: Prepare optional release signing
+        script: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$CM_BUILD_DIR/seedwel-upload.jks"
+            chmod 600 "$CM_BUILD_DIR/seedwel-upload.jks"
+            echo "CM_KEYSTORE_PATH=$CM_BUILD_DIR/seedwel-upload.jks" >> "$CM_ENV"
+          fi
+      - name: Sync Capacitor Android project
+        script: npx cap sync android
+      - name: Assemble Android APK and App Bundle
+        script: |
+          cd android
+          ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
+    artifacts:
+      - android/app/build/outputs/apk/release/*.apk
+      - android/app/build/outputs/bundle/release/*.aab
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
+        - $HOME/.npm

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { REAL_LOGO } from '../assets';
 
-// Cinematic intro timeline (ms). CSS drives the visuals; JS only handles the
-// leave/skip window and unmounting so the app is revealed underneath.
-const LEAVE_AT = 3200;
-const DONE_AT = 3600;
+// Short first-visit intro timeline (ms). It is shown once per tab session and
+// kept brief so it never becomes a recurring barrier to reaching the market.
+const LEAVE_AT = 760;
+const DONE_AT = 1100;
 const LEAVE_MS = DONE_AT - LEAVE_AT; // fade-out duration
 
 // Sparkle field (deterministic, so it never shifts between renders).

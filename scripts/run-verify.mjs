@@ -44,8 +44,22 @@ async function runWith(suites, config) {
   const server = await createServer({
     server: { middlewareMode: true },
     appType: 'custom',
+    optimizeDeps: { noDiscovery: true, include: [] },
     logLevel: 'error',
     ...config,
+    // Router 7's CommonJS compatibility wrapper confuses Vite's SSR module
+    // runner. Tests load the exact ESM distribution that the production build
+    // resolves in browsers.
+    resolve: {
+      ...config.resolve,
+      alias: [
+        {
+          find: /^react-router-dom$/,
+          replacement: path.resolve(root, 'node_modules/react-router-dom/dist/index.mjs'),
+        },
+        ...(config.resolve?.alias || []),
+      ],
+    },
   });
   try {
     for (const suite of suites) {

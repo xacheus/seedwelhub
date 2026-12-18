@@ -21,8 +21,8 @@ export default function DownloadPdfButton({
     setBusy(true);
     try {
       const { generateDocumentPdf } = await import('../../documents/pdf');
-      await generateDocumentPdf(doc);
-      showToast('PDF downloaded.', 'success');
+      const result = await generateDocumentPdf(doc);
+      showToast(result?.native ? 'PDF ready to save or share.' : 'PDF downloaded.', 'success');
     } catch (err) {
       showToast(err?.message || 'Could not generate the PDF.', 'error');
     } finally {

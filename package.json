@@ -5,26 +5,40 @@
   "type": "module",
   "description": "Seedwel Hub — marketplace and business platform (Buy. Sell. Manage. Grow.)",
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=24.12.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "verify": "node scripts/run-verify.mjs",
-    "predeploy": "npm run verify && npm run build"
+    "predeploy": "npm run verify && npm run build",
+    "android:sync": "npm run build && cap sync android",
+    "android:debug": "npm run build && cap sync android && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run build && cap sync android && cd android && ./gradlew assembleRelease bundleRelease"
   },
   "dependencies": {
-    "firebase": "^11.0.1",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6",
+    "firebase": "^13.5.1",
     "jspdf": "^4.2.1",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@vitejs/plugin-react": "^4.3.3",
     "jsdom": "^30.0.1",
-    "vite": "^5.4.10"
+    "vite": "^6.4.6"
+  },
+  "overrides": {
+    "tar": "^8.1.9"
   }
 }

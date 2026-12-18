@@ -49,15 +49,63 @@ service cloud.firestore {
     // document (`creatorId` / `adminIds`) because rules cannot query the
     // membership collection.
     function isGroupAdmin(groupId) {
+      let groupPath = /databases/$(database)/documents/groups/$(groupId);
       return signedIn()
-        && (get(/databases/$(database)/documents/groups/$(groupId)).data.creatorId == request.auth.uid
-            || request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.adminIds);
+        && exists(groupPath)
+        && (get(groupPath).data.creatorId == request.auth.uid
+            || (get(groupPath).data.adminIds is list
+                && request.auth.uid in get(groupPath).data.adminIds));
     }
 
-    // Message fields ANY participant may toggle on someone else's message:
-    // reactions (per-emoji uid lists), personal stars, group pins and the
-    // receipt lists. Text/media bodies are excluded — only the sender may
-    // change those.
+    function isGroupParticipant(groupId) {
+      let groupPath = /databases/$(database)/documents/groups/$(groupId);
+      return signedIn()
+        && exists(groupPath)
+        && (get(groupPath).data.creatorId == request.auth.uid
+            || (get(groupPath).data.memberIds is list
+                && request.auth.uid in get(groupPath).data.memberIds)
+            || (get(groupPath).data.adminIds is list
+                && request.auth.uid in get(groupPath).data.adminIds));
+    }
+
+    function canAccessMessage(message) {
+      return signedIn()
+        && ((message.keys().hasAny(['conversationId'])
+             && !message.keys().hasAny(['groupId'])
+             && message.conversationId is string
+             && isConversationParticipant(message.conversationId))
+            || (message.keys().hasAny(['groupId'])
+                && !message.keys().hasAny(['conversationId'])
+                && message.groupId is string
+                && isGroupParticipant(message.groupId)));
+    }
+
+    // Conversation participants may update inbox activity and their own
+    // per-user presence, read, mute, typing, and block flags. Participant lists
+    // and other users' preference fields are immutable to ordinary members.
+    function safeConversationUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly([
+        'lastMessage', 'lastMessageAt', 'lastReadBy', 'lastClearedAt', 'typing', 'presence',
+        'muted', 'blockedBy', 'updatedAt'
+      ])
+      && (!changed.hasAny(['lastReadBy'])
+          || request.resource.data.get('lastReadBy', {}).diff(resource.data.get('lastReadBy', {})).affectedKeys().hasOnly([request.auth.uid]))
+      && (!changed.hasAny(['lastClearedAt'])
+          || request.resource.data.get('lastClearedAt', {}).diff(resource.data.get('lastClearedAt', {})).affectedKeys().hasOnly([request.auth.uid]))
+      && (!changed.hasAny(['typing'])
+          || request.resource.data.get('typing', {}).diff(resource.data.get('typing', {})).affectedKeys().hasOnly([request.auth.uid]))
+      && (!changed.hasAny(['presence'])
+          || request.resource.data.get('presence', {}).diff(resource.data.get('presence', {})).affectedKeys().hasOnly([request.auth.uid]))
+      && (!changed.hasAny(['muted'])
+          || request.resource.data.get('muted', {}).diff(resource.data.get('muted', {})).affectedKeys().hasOnly([request.auth.uid]))
+      && (!changed.hasAny(['blockedBy'])
+          || request.resource.data.get('blockedBy', {}).diff(resource.data.get('blockedBy', {})).affectedKeys().hasOnly([request.auth.uid]));
+    }
+
+    // The communal message controls available to participants besides the
+    // author are reactions, personal stars and pins. Read/delivery receipts
+    // and personal-clear state have separate self-only checks below.
     function communalMessageUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
         'reactions',
@@ -65,29 +113,126 @@ service cloud.firestore {
         'pinned',
         'pinnedBy',
         'pinnedAt',
-        'readBy',
-        'deliveredTo',
         'updatedAt'
       ])
-      && ((resource.data.conversationId != null
-           && isConversationParticipant(resource.data.conversationId))
-          || resource.data.groupId != null);
+      && canAccessMessage(resource.data);
     }
 
-    // Group fields ordinary members keep fresh while chatting: the membership
-    // mirror + count (join/leave), the inbox preview and the ephemeral
-    // typing/presence maps. Settings, announcements and admin lists are NOT
-    // communal — they require group-admin rights.
-    function communalGroupUpdate() {
+    function receiptListAddsSelf(message, field) {
+      let oldList = message.get(field, []);
+      let newList = request.resource.data.get(field, []);
+      return oldList is list
+        && newList is list
+        && newList.hasAll(oldList)
+        && newList.size() == oldList.size() + 1
+        && request.auth.uid in newList
+        && !(request.auth.uid in oldList);
+    }
+
+    function updateOwnMessageReceipt(message) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return canAccessMessage(message)
+        && changed.hasOnly(['readBy', 'deliveredTo', 'updatedAt'])
+        && changed.hasAny(['readBy', 'deliveredTo'])
+        && (!changed.hasAny(['readBy']) || receiptListAddsSelf(message, 'readBy'))
+        && (!changed.hasAny(['deliveredTo']) || receiptListAddsSelf(message, 'deliveredTo'));
+    }
+
+    function senderMessageUpdate(message) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let isSender = request.auth.uid == message.senderId;
+      let editOnly = changed.hasOnly(['text', 'edited', 'editedAt'])
+        && request.resource.data.get('text', message.get('text', '')) is string
+        && request.resource.data.get('text', message.get('text', '')).size() <= 10000;
+      let deleteOnly = changed.hasOnly(['deleted', 'deletedAt', 'text', 'mediaUrl', 'mediaName', 'mediaSize', 'reactions'])
+        && request.resource.data.get('deleted', false) == true;
+      return isSender && !message.get('deleted', false) && (editOnly || deleteOnly);
+    }
+
+    function hideMessageForSelf(message) {
+      let oldHiddenFor = message.get('deletedFor', []);
+      let newHiddenFor = request.resource.data.get('deletedFor', []);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return canAccessMessage(message)
+        && oldHiddenFor is list
+        && newHiddenFor is list
+        && changed.hasOnly(['deletedFor', 'updatedAt'])
+        && newHiddenFor.hasAll(oldHiddenFor)
+        && newHiddenFor.size() == oldHiddenFor.size() + 1
+        && request.auth.uid in newHiddenFor
+        && !(request.auth.uid in oldHiddenFor);
+    }
+
+    // Ordinary members may update a message preview and only their own typing
+    // or presence field. Membership mirrors and group settings are governed by
+    // the dedicated self-membership/admin branches below.
+    function adminGroupUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'memberIds',
-        'memberCount',
+        'name', 'image', 'description', 'category', 'visibility', 'permissions',
+        'announcement', 'adminIds', 'memberIds', 'memberCount',
+        'photoUpdatedAt', 'photoUpdatedBy', 'updatedAt'
+      ]);
+    }
+
+    function adminGroupMemberUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let groupPath = /databases/$(database)/documents/groups/$(resource.data.groupId);
+      return isGroupAdmin(resource.data.groupId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.groupId == resource.data.groupId
+        && changed.hasOnly(['status', 'removedAt', 'role', 'joinedAt'])
+        && (!changed.hasAny(['role'])
+            || (request.resource.data.role in ['admin', 'member']
+                && !(resource.data.uid == get(groupPath).data.creatorId
+                     && request.resource.data.role != 'admin')))
+        && (!changed.hasAny(['status']) || request.resource.data.status in ['active', 'removed', 'left']);
+    }
+
+    function communalGroupUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly([
         'lastMessage',
         'lastMessageAt',
         'typing',
         'presence',
         'updatedAt'
-      ]);
+      ])
+      && (!changed.hasAny(['typing'])
+          || request.resource.data.get('typing', {}).diff(resource.data.get('typing', {})).affectedKeys().hasOnly([request.auth.uid]))
+      && (!changed.hasAny(['presence'])
+          || request.resource.data.get('presence', {}).diff(resource.data.get('presence', {})).affectedKeys().hasOnly([request.auth.uid]));
+    }
+
+    // Ordinary members can only add/remove themselves from a public group.
+    // They cannot edit the member list to invite someone else or forge counts.
+    function canChangeOwnGroupMembership() {
+      let before = resource.data.get('memberIds', []);
+      let after = request.resource.data.get('memberIds', []);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let wasMember = signedIn() && request.auth.uid in before;
+      let isMember = signedIn() && request.auth.uid in after;
+      return signedIn()
+        && before is list
+        && after is list
+        && changed.hasOnly(['memberIds', 'memberCount', 'adminIds', 'updatedAt'])
+        && (!changed.hasAny(['adminIds'])
+            || (resource.data.get('adminIds', []) is list
+                && request.resource.data.get('adminIds', []) is list
+                && ((request.resource.data.adminIds == resource.data.adminIds)
+                    || (wasMember
+                        && request.auth.uid in resource.data.get('adminIds', [])
+                        && !(request.auth.uid in request.resource.data.get('adminIds', []))
+                        && resource.data.get('adminIds', []).hasAll(request.resource.data.get('adminIds', []))
+                        && request.resource.data.get('adminIds', []).size() == resource.data.get('adminIds', []).size() - 1))))
+        && ((resource.data.visibility == 'public'
+             && !wasMember
+             && isMember
+             && after.size() == before.size() + 1
+             && request.resource.data.memberCount == resource.data.get('memberCount', 0) + 1)
+            || (wasMember
+                && !isMember
+                && after.size() == before.size() - 1
+                && request.resource.data.memberCount == resource.data.get('memberCount', 0) - 1));
     }
 
     // Does the caller own the business with this id? Used where a document
@@ -334,46 +479,76 @@ service cloud.firestore {
 
     // ---------- conversations / messages (private) ----------
     match /conversations/{id} {
-      allow read: if signedIn() && request.auth.uid in resource.data.participantIds;
-      allow create: if signedIn() && request.auth.uid in request.resource.data.participantIds;
-      allow update: if signedIn() && request.auth.uid in resource.data.participantIds;
+      allow read: if isAdmin() || (signedIn() && request.auth.uid in resource.data.participantIds);
+      allow create: if signedIn()
+        && request.auth.uid in request.resource.data.participantIds
+        && request.resource.data.participantIds is list
+        && request.resource.data.participantIds.size() == 2;
+      allow update: if isAdmin()
+        || (signedIn()
+            && request.auth.uid in resource.data.participantIds
+            && request.resource.data.participantIds == resource.data.participantIds
+            && safeConversationUpdate());
       allow delete: if isAdmin();
     }
     match /messages/{id} {
-      allow read: if isAdmin() || signedIn();
-      allow create: if signedIn() && request.resource.data.senderId == request.auth.uid;
-      // The sender may edit/delete their message; any participant may add
-      // themselves to readBy (read receipts) and deliveredTo (delivery
-      // receipts). Beyond that, participants of the message's conversation
-      // (and members of its group) may update only the COMMUNAL fields —
-      // reactions, stars and pins — so nobody can rewrite someone else's text.
+      // A signed-in account is not enough: every message read and write must
+      // belong to one of the caller's direct conversations or groups.
+      allow read: if isAdmin() || canAccessMessage(resource.data);
+      allow create: if signedIn()
+        && request.resource.data.senderId == request.auth.uid
+        && canAccessMessage(request.resource.data);
+      // Senders may edit/delete their own messages; other participants may
+      // update only their read/delivery state or the communal reaction/star/pin
+      // fields. No unrelated account can add itself to a receipt list.
       allow update: if isAdmin()
-        || (signedIn() && request.auth.uid == resource.data.senderId)
-        || (signedIn() && request.auth.uid in request.resource.data.readBy)
-        || (signedIn() && communalMessageUpdate());
-      allow delete: if isAdmin() || (signedIn() && request.auth.uid == resource.data.senderId);
+        || (canAccessMessage(resource.data)
+            && (senderMessageUpdate(resource.data)
+                || communalMessageUpdate()
+                || updateOwnMessageReceipt(resource.data)))
+        || hideMessageForSelf(resource.data);
+      allow delete: if isAdmin()
+        || (canAccessMessage(resource.data)
+            && request.auth.uid == resource.data.senderId);
     }
 
     // ---------- groups / group members ----------
     match /groups/{id} {
-      allow read: if resource.data.visibility == 'public' || isAdmin() || signedIn();
-      allow create: if signedIn() && request.resource.data.creatorId == request.auth.uid;
+      allow read: if resource.data.visibility == 'public' || isAdmin() || isGroupParticipant(id);
+      allow create: if signedIn()
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.adminIds == [request.auth.uid]
+        && request.resource.data.memberCount == 1;
       allow update: if isAdmin()
-        || (signedIn() && request.auth.uid == resource.data.creatorId)
-        || (signedIn() && request.auth.uid in resource.data.adminIds)
-        || (signedIn() && communalGroupUpdate());
+        || (isGroupAdmin(id) && adminGroupUpdate())
+        || (isGroupParticipant(id) && communalGroupUpdate())
+        || canChangeOwnGroupMembership();
       allow delete: if isAdmin();
     }
     match /groupMembers/{id} {
-      allow read: if signedIn();
-      // Members may join themselves; group admins may add other people.
+      allow read: if isAdmin() || isGroupParticipant(resource.data.groupId);
+      // Users can join public groups themselves; private-group membership is
+      // an invitation/admin action. Members manage only their own preferences.
       allow create: if isAdmin()
-        || (signedIn() && request.resource.data.uid == request.auth.uid)
+        || (signedIn()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.role == 'member'
+            && request.resource.data.status == 'active'
+            && request.resource.data.groupId is string
+            && get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.visibility == 'public')
         || (signedIn() && isGroupAdmin(request.resource.data.groupId));
-      // Members manage their own doc (e.g. muting); admins manage anyone's.
       allow update: if isAdmin()
-        || (signedIn() && resource.data.uid == request.auth.uid)
-        || (signedIn() && isGroupAdmin(resource.data.groupId));
+        || adminGroupMemberUpdate()
+        || (isGroupParticipant(resource.data.groupId)
+            && resource.data.uid == request.auth.uid
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.groupId == resource.data.groupId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'muted'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+                || (resource.data.status == 'active' && request.resource.data.status == 'left'))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['muted'])
+                || request.resource.data.muted is bool));
       // Removal is an admin action (the service soft-deletes via status, but
       // hard deletes stay admin-only for audit safety).
       allow delete: if isAdmin() || (signedIn() && isGroupAdmin(resource.data.groupId));

@@ -84,6 +84,14 @@ export default function ServiceDetailPage() {
     startConversation(service.ownerId, {
       otherName: service.businessName || service.providerName || 'Provider',
       otherPhoto: service.image || '',
+      product: {
+        id: service.id,
+        type: 'service',
+        name: service.name || service.title || '',
+        price: Number(service.price) || 0,
+        currency: service.currency || service.businessCurrency || '',
+        image: service.image || '',
+      },
     });
   };
 

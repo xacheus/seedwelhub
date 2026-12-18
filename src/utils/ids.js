@@ -67,8 +67,21 @@ export function generateVerificationCode() {
   return rnd.toUpperCase();
 }
 
-export function generateConversationId(userA, userB) {
-  return [userA, userB].sort().join('_');
+/**
+ * Deterministic direct-conversation id.
+ *
+ * Two accounts always map to the same pair id, which is what prevents duplicate
+ * marketplace threads. Passing a `contextId` (e.g. a product) scopes the thread
+ * to that listing, so a buyer can ask about several products without every
+ * enquiry collapsing into one unrelated conversation.
+ *
+ * Conversations created before product scoping keep their pair-only id; the
+ * service still reuses those when the context matches, so nothing is orphaned.
+ */
+export function generateConversationId(userA, userB, contextId = '') {
+  const pair = [userA, userB].sort().join('_');
+  const scope = String(contextId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  return scope ? `${pair}_${scope}` : pair;
 }
 
 export function generatePaymentReference() {

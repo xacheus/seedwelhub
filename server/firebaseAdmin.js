@@ -11,6 +11,7 @@
 
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 
 function normalizeKey(value = '') {
   return String(value).replace(/\\n/g, '\n');
@@ -57,4 +58,8 @@ export function getAdminApp(env = process.env) {
 
 export function getAdminAuth(env = process.env) {
   return getAuth(getAdminApp(env));
+}
+
+export function getAdminDb(env = process.env) {
+  return getFirestore(getAdminApp(env));
 }

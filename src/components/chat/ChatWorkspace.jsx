@@ -67,7 +67,11 @@ import {
   updateGroupPhoto,
   updateGroupSettings,
 } from '../../services/groupService';
-import { uploadToCloudinary, validateUploadFile } from '../../cloudinary/upload';
+import {
+  uploadToCloudinary,
+  validateDocumentFile,
+  validateUploadFile,
+} from '../../cloudinary/upload';
 import { friendlyError } from '../../utils/firebaseErrors';
 import {
   MESSAGE_TYPES,
@@ -79,6 +83,7 @@ import {
   starredBy,
   toggleReactionMap,
   typingNames as typingNamesUtil,
+  conversationContext,
 } from '../../utils/chat';
 
 // ---------------------------------------------------------------------------
@@ -99,7 +104,6 @@ import {
 
 const POLL_INTERVAL_MS = 6000;
 const PRESENCE_INTERVAL_MS = 45000;
-const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB for generic documents
 
 let optimisticCounter = 0;
 const nextOptimisticId = () => `pending-${Date.now()}-${++optimisticCounter}`;
@@ -326,6 +330,8 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   );
 
   const direct = mode === 'direct';
+  // Marketplace context (product/service) for this thread, when there is one.
+  const context = direct ? conversationContext(meta) : null;
   const otherId = direct
     ? (meta?.participantIds || []).find((p) => p !== viewerId) || null
     : null;
@@ -459,7 +465,9 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       const clientId = pushPending(payload);
       try {
         if (direct) {
-          await sendMessage({ conversationId: id, ...payload, clientId });
+          // `conversation: meta` lets the service refuse a blocked thread
+          // without an extra read on every send.
+          await sendMessage({ conversationId: id, ...payload, clientId, conversation: meta });
           // Your own send counts as read — keeps the inbox unread badge honest.
           markConversationRead(id, viewerId).catch(() => {});
         } else {
@@ -531,11 +539,11 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         } else {
           const resourceType =
             kind === 'image' ? 'image' : kind === 'video' ? 'video' : 'raw';
-          if (kind === 'file' && file.size > MAX_FILE_BYTES) {
-            showToast('Documents must be 25 MB or smaller.', 'error');
-            return;
-          }
-          if (kind !== 'file') validateUploadFile(file); // images/videos: size + type guard
+          // Images/videos keep their media guard; documents are limited to
+          // PDF/office/text files, size-capped, and anything executable is
+          // rejected before it reaches storage.
+          if (kind === 'file') validateDocumentFile(file);
+          else validateUploadFile(file);
           const result = await uploadToCloudinary(file, { resourceType });
           payload = {
             ...payload,
@@ -1203,8 +1211,36 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
                   : [{ icon: '➕', label: 'Join group', onClick: handleJoinGroup, primary: true, disabled: busy }]
             }
           >
-            {direct && meta?.sharedProductId && (
-              <p className="chat-aside__note">This conversation started from a marketplace listing.</p>
+            {direct && context && (
+              <div className="chat-context">
+                <h4 className="chat-aside__section">
+                  {context.type === 'service' ? 'About this service' : 'About this listing'}
+                </h4>
+                <div className="chat-context__card">
+                  {context.image ? (
+                    <img loading="lazy" decoding="async" src={context.image} alt="" className="chat-context__image" />
+                  ) : (
+                    <div className="chat-context__image chat-context__image--empty" aria-hidden="true">🛍️</div>
+                  )}
+                  <div className="chat-context__body">
+                    <p className="chat-context__name">{context.name || 'Marketplace listing'}</p>
+                    {context.price != null && (
+                      <p className="chat-context__price">
+                        {context.currency ? `${context.currency} ` : ''}
+                        {Number(context.price).toLocaleString()}
+                      </p>
+                    )}
+                    {context.id && (
+                      <Link
+                        className="chat-context__link"
+                        to={`${context.type === 'service' ? '/service' : '/product'}/${context.id}`}
+                      >
+                        View listing
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
             {!direct && (
               <>

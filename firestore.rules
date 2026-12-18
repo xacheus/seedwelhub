@@ -87,7 +87,7 @@ service cloud.firestore {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly([
         'lastMessage', 'lastMessageAt', 'lastReadBy', 'lastClearedAt', 'typing', 'presence',
-        'muted', 'blockedBy', 'updatedAt'
+        'muted', 'blockedBy', 'archivedBy', 'deletedFor', 'unreadCounts', 'updatedAt'
       ])
       && (!changed.hasAny(['lastReadBy'])
           || request.resource.data.get('lastReadBy', {}).diff(resource.data.get('lastReadBy', {})).affectedKeys().hasOnly([request.auth.uid]))
@@ -100,7 +100,41 @@ service cloud.firestore {
       && (!changed.hasAny(['muted'])
           || request.resource.data.get('muted', {}).diff(resource.data.get('muted', {})).affectedKeys().hasOnly([request.auth.uid]))
       && (!changed.hasAny(['blockedBy'])
-          || request.resource.data.get('blockedBy', {}).diff(resource.data.get('blockedBy', {})).affectedKeys().hasOnly([request.auth.uid]));
+          || request.resource.data.get('blockedBy', {}).diff(resource.data.get('blockedBy', {})).affectedKeys().hasOnly([request.auth.uid]))
+      // Archive is personal: only my own key may change.
+      && (!changed.hasAny(['archivedBy'])
+          || request.resource.data.get('archivedBy', {}).diff(resource.data.get('archivedBy', {})).affectedKeys().hasOnly([request.auth.uid]))
+      // "Delete for me" is personal, with one exception: when a new message
+      // arrives the sender clears the recipient's key so the thread reappears.
+      // Any non-self change must therefore be a removal, never a hide.
+      && (!changed.hasAny(['deletedFor'])
+          || (request.resource.data.get('deletedFor', {}).diff(resource.data.get('deletedFor', {})).affectedKeys().hasOnly(resource.data.participantIds)
+              && (!request.resource.data.get('deletedFor', {}).diff(resource.data.get('deletedFor', {})).affectedKeys().hasAny([otherParticipantId()])
+                  || !request.resource.data.get('deletedFor', {}).keys().hasAny([otherParticipantId()]))))
+      // Unread counters are maintained for the *recipient* by the sender, so
+      // any participant key may change — but only participant keys, and only
+      // non-negative integers (a sender cannot invent a third account).
+      && (!changed.hasAny(['unreadCounts'])
+          || unreadCountsValid());
+    }
+
+    // The uid of the other participant in this (two-person) conversation.
+    function otherParticipantId() {
+      let p = resource.data.participantIds;
+      return p[0] == request.auth.uid ? p[1] : p[0];
+    }
+
+    function unreadCountsValid() {
+      let counts = request.resource.data.get('unreadCounts', {});
+      let participants = resource.data.participantIds;
+      return counts.keys().hasOnly(participants)
+        && counts.size() <= participants.size()
+        && (counts.get(participants[0], 0) is int)
+        && (counts.get(participants[1], 0) is int)
+        && counts.get(participants[0], 0) >= 0
+        && counts.get(participants[1], 0) >= 0
+        && counts.get(participants[0], 0) <= 9999
+        && counts.get(participants[1], 0) <= 9999;
     }
 
     // The communal message controls available to participants besides the

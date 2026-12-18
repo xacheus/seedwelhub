@@ -467,3 +467,107 @@ export const REPORT_REASONS = [
   'Fake listing or fraud',
   'Something else',
 ];
+
+// ---------------------------------------------------------------------------
+// Inbox helpers — archive, per-user delete, unread counts, search, product
+// context. Pure functions so the inbox behaves predictably and the rules are
+// covered by the verification suite.
+// ---------------------------------------------------------------------------
+
+/** Archived threads leave the main inbox but keep all their data. */
+export function conversationArchived(conversation, uid) {
+  return Boolean(uid && conversation?.archivedBy?.[uid]);
+}
+
+/** A conversation deleted "for me" only disappears from my own inbox. */
+export function conversationHidden(conversation, uid) {
+  return Boolean(uid && conversation?.deletedFor?.[uid]);
+}
+
+/**
+ * Unread badge for one user.
+ *
+ * New sends maintain `unreadCounts`, so the badge shows an exact number. Rows
+ * written before that field existed fall back to the older timestamp rule
+ * (0 or 1) instead of showing a misleading zero.
+ */
+export function conversationUnreadCount(conversation, uid) {
+  if (!conversation || !uid) return 0;
+
+  const stored = Number(conversation.unreadCounts?.[uid]);
+  if (Number.isFinite(stored) && stored > 0) return Math.floor(stored);
+
+  const lastAt = timestampMillis(conversation.lastMessageAt);
+  if (!lastAt) return 0;
+  const clearedAt = timestampMillis(conversation.lastClearedAt?.[uid]);
+  if (clearedAt && clearedAt >= lastAt) return 0;
+  const readAt = timestampMillis(conversation.lastReadBy?.[uid]);
+  return lastAt > readAt ? 1 : 0;
+}
+
+/** Total unread across conversations, for the header badge. */
+export function totalUnreadCount(conversations, uid) {
+  return (conversations || []).reduce(
+    (sum, conversation) =>
+      conversationHidden(conversation, uid) ? sum : sum + conversationUnreadCount(conversation, uid),
+    0
+  );
+}
+
+/**
+ * Normalised marketplace context for a thread.
+ *
+ * `context` is what new conversations store (name/price/image); older rows only
+ * carry `sharedProductId`, so both shapes resolve here.
+ */
+export function conversationContext(conversation) {
+  if (!conversation) return null;
+  const context = conversation.context;
+  if (context && (context.type === 'product' || context.type === 'service' || context.id)) {
+    return {
+      type: context.type || 'product',
+      id: context.id || conversation.sharedProductId || '',
+      name: context.name || '',
+      price: context.price ?? null,
+      currency: context.currency || '',
+      image: context.image || '',
+    };
+  }
+  if (conversation.sharedProductId) {
+    return {
+      type: 'product',
+      id: conversation.sharedProductId,
+      name: '',
+      price: null,
+      currency: '',
+      image: '',
+    };
+  }
+  return null;
+}
+
+/**
+ * Filters the inbox: hides threads deleted for this user, splits archived from
+ * active, and matches the search box against the other participant, the last
+ * message and the listing the thread is about.
+ */
+export function filterConversations(conversations, { uid, query = '', archived = false } = {}) {
+  const needle = String(query || '').trim().toLowerCase();
+  return (conversations || []).filter((conversation) => {
+    if (!conversation || !uid) return false;
+    if (conversationHidden(conversation, uid)) return false;
+    if (Boolean(archived) !== conversationArchived(conversation, uid)) return false;
+    if (!needle) return true;
+
+    const otherId = (conversation.participantIds || []).find((participant) => participant !== uid);
+    const haystack = [
+      otherId ? conversation[`displayName_${otherId}`] : '',
+      conversation.lastMessage,
+      conversationContext(conversation)?.name,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(needle);
+  });
+}

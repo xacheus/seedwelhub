@@ -94,8 +94,21 @@ await check('seller payment types declare required fields', () => {
   assert.ok(momo.fields.some(f => f.id === 'phoneNumber' && f.required));
 });
 
-console.log('\nFIRESTORE MESSAGE AND GROUP PRIVACY RULES');
 const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');
+console.log('\nFIRESTORE ORDER PAYMENT REVIEW RULES');
+await check('buyers can only mark an order payment submitted when a matching proof exists', () => {
+  assert.match(rules, /function buyerSubmitsOrderProof\(orderId\)[\s\S]*?get\(proofPath\)\.data\.orderId == orderId[\s\S]*?get\(proofPath\)\.data\.status == 'submitted'/);
+  assert.match(rules, /request\.auth\.uid == resource\.data\.buyerId[\s\S]*?buyerSubmitsOrderProof\(orderId\)/);
+});
+await check('seller/admin order payment status requires matching reviewed proof', () => {
+  assert.match(rules, /function orderProofHasStatus\(orderId, proofId, expectedStatus\)[\s\S]*?getAfter\(proofPath\)\.data\.status == expectedStatus/);
+  assert.match(rules, /request\.resource\.data\.paymentStatus in \['confirmed', 'rejected'\][\s\S]*?orderProofHasStatus\(orderId, proofId, request\.resource\.data\.paymentStatus\)/);
+  assert.doesNotMatch(rules, /match \/orders\/\{orderId\} \{[\s\S]*?allow update: if isAdmin\(\)\s*\|\|\s*\(signedIn\(\) && request\.auth\.uid == resource\.data\.buyerId\)/);
+});
+await check('reviewers can only make a bounded payment-proof status decision', () => {
+  assert.match(rules, /function reviewerProofUpdate\(\)[\s\S]*?changed\.hasOnly\(\['status', 'reviewedBy', 'reviewedAt', 'reviewNote', 'updatedAt'\]\)[\s\S]*?request\.resource\.data\.status in \['under_review', 'confirmed', 'rejected'\]/);
+});
+console.log('\nFIRESTORE MESSAGE AND GROUP PRIVACY RULES');
 await check('message reads require a conversation/group participant or admin', () => {
   assert.match(rules, /match \/messages\/\{id\} \{[\s\S]*?allow read: if isAdmin\(\) \|\| canAccessMessage\(resource\.data\);/);
   assert.doesNotMatch(rules, /match \/messages\/\{id\} \{\s*allow read: if isAdmin\(\) \|\| signedIn\(\);/);

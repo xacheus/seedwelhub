@@ -31,7 +31,7 @@ const { createPaymentMethod, getPaymentInstructionsForBuyer, getAcceptedMethodSu
 const { requestQuotation, respondToQuotationRequest, sendQuotation, markQuotationViewed,
         decideQuotation, getQuotationsByBusiness } = await import('../src/services/quotationService.js');
 const { createInvoiceFromOrder, sendInvoice, markInvoiceViewed, applyInvoicePayment,
-        getInvoicesByCustomer } = await import('../src/services/invoiceService.js');
+        getInvoice, getInvoicesByCustomer } = await import('../src/services/invoiceService.js');
 
 const BUYER = { uid: 'buyer_1', name: 'John Banda', email: 'john@test.com', phone: '+260961111111' };
 const SELLER = { uid: 'seller_1' };
@@ -275,6 +275,51 @@ await check('ANTI-FRAUD: no receipt exists for a rejected payment', async () => 
 await check('buyer is told the payment was rejected', () => {
   const text = JSON.stringify(notifsFor(BUYER.uid)).toLowerCase();
   assert.ok(/reject|not.*confirm|declin/.test(text), 'buyer not told about rejection');
+});
+
+// ===========================================================================
+console.log('\nFLOW A3 — INVOICE INSTALLMENTS MUST NOT PREMATURELY PAY AN ORDER');
+// ===========================================================================
+resetStore();
+store.set(C.COLLECTIONS.BUSINESSES, new Map([[BUSINESS.id, BUSINESS]]));
+let installmentOrder, installmentInvoice, installmentProof;
+await check('invoice-linked order and invoice are created', async () => {
+  installmentOrder = await placeOrder({
+    buyerId: BUYER.uid, buyerName: BUYER.name, businessId: BUSINESS.id,
+    businessName: BUSINESS.name, ownerId: SELLER.uid,
+    items: [{ productId: 'p3', name: 'Bulk grain', quantity: 2, price: 500 }],
+    deliveryFee: 0, currency: 'ZMW',
+  });
+  installmentInvoice = await createInvoiceFromOrder(installmentOrder, { business: BUSINESS });
+  assert.equal(installmentInvoice.total, 1000);
+});
+await check('first invoice installment confirms only the installment, not the order', async () => {
+  installmentProof = await submitPaymentProof({
+    order: installmentOrder, invoice: installmentInvoice, buyerId: BUYER.uid,
+    buyerName: BUYER.name, amount: 400, method: 'mobile_money',
+    transactionReference: 'INSTALLMENT-1', paymentDate: '2026-12-18',
+  });
+  await confirmPaymentProof(installmentProof, { reviewerId: SELLER.uid, business: BUSINESS });
+  const afterOrder = await getOrder(installmentOrder.id);
+  const afterInvoice = await getInvoice(installmentInvoice.id);
+  assert.equal(afterInvoice.amountPaid, 400);
+  assert.notEqual(afterOrder.paymentStatus, C.PAYMENT_STATUS.CONFIRMED);
+  assert.equal((await getReceiptByOrder(installmentOrder.id)).length, 0);
+});
+await check('settling the invoice marks the related order paid and issues its receipt', async () => {
+  const currentInvoice = await getInvoice(installmentInvoice.id);
+  const finalProof = await submitPaymentProof({
+    order: installmentOrder, invoice: currentInvoice, buyerId: BUYER.uid,
+    buyerName: BUYER.name, amount: 600, method: 'mobile_money',
+    transactionReference: 'INSTALLMENT-2', paymentDate: '2026-12-18',
+  });
+  await confirmPaymentProof(finalProof, { reviewerId: SELLER.uid, business: BUSINESS });
+  const afterOrder = await getOrder(installmentOrder.id);
+  const afterInvoice = await getInvoice(installmentInvoice.id);
+  assert.equal(afterInvoice.status, C.INVOICE_STATUS.PAID);
+  assert.equal(afterOrder.paymentStatus, C.PAYMENT_STATUS.CONFIRMED);
+  const [settlementReceipt] = await getReceiptByOrder(installmentOrder.id);
+  assert.equal(settlementReceipt.amount, 1000);
 });
 
 // ===========================================================================

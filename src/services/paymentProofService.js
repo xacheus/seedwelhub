@@ -1,15 +1,16 @@
-import { createDoc, getById, patchDoc, queryOnce } from './_base';
-import { where, serverTimestamp } from '../firebase/firestore';
+import { createDoc, getById, patchDoc, queryOnce, docRef } from './_base';
+import { db, where, serverTimestamp, writeBatch } from '../firebase/firestore';
 import {
   COLLECTIONS,
   PROOF_STATUS,
   PAYMENT_STATUS,
   ORDER_STATUS,
+  INVOICE_STATUS,
   NOTIFICATION_TYPES,
 } from '../utils/constants';
 import { createNotification } from './notificationService';
-import { createPayment, updatePaymentStatus } from './paymentService';
-import { updateOrderStatus, updateOrderPaymentStatus, getOrder } from './orderService';
+import { createPayment } from './paymentService';
+import { getOrder } from './orderService';
 import { generateReceiptForOrder } from './receiptService';
 import { applyInvoicePayment, getInvoice } from './invoiceService';
 import { recordAuditLog } from './adminService';
@@ -59,9 +60,15 @@ export function getPendingProofsForBusiness(businessId) {
   );
 }
 
-export function getAllPendingProofs() {
-  return queryOnce(COL, [where('status', '==', PROOF_STATUS.SUBMITTED)], {
-    orderBy: ['createdAt', 'desc'],
+export async function getAllPendingProofs() {
+  const statuses = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW];
+  const groups = await Promise.all(statuses.map((status) =>
+    queryOnce(COL, [where('status', '==', status)], { orderBy: ['createdAt', 'desc'] })
+  ));
+  return groups.flat().sort((a, b) => {
+    const millis = (value) => value?.toMillis?.() ??
+      (typeof value?.seconds === 'number' ? value.seconds * 1000 : Number(value) || 0);
+    return millis(b.submittedAt || b.createdAt) - millis(a.submittedAt || a.createdAt);
   });
 }
 
@@ -132,11 +139,14 @@ export async function submitPaymentProof({
   // Move the order into "Payment Submitted" so both sides can see something
   // is in flight — but the *payment status* stays pending until reviewed.
   if (order?.id) {
-    await updateOrderStatus(order.id, ORDER_STATUS.PAYMENT_SUBMITTED).catch(() => {});
+    // Record the proof pointer and submitted status together. Firestore rules
+    // validate this buyer update against the newly created proof, and payment
+    // status remains pending until an authorized reviewer acts.
     await patchDoc(COLLECTIONS.ORDERS, order.id, {
+      status: ORDER_STATUS.PAYMENT_SUBMITTED,
       latestProofId: proof.id,
       paymentStatus: PAYMENT_STATUS.PENDING,
-    }).catch(() => {});
+    });
   }
 
   const related = {
@@ -177,17 +187,64 @@ export async function submitPaymentProof({
  *   proof confirmed → payment confirmed → invoice updated → order marked paid
  *   → receipt generated → buyer + seller notified
  */
-export async function confirmPaymentProof(proof, { reviewerId, business = null, note = '' } = {}) {
-  await patchDoc(COL, proof.id, {
-    status: PROOF_STATUS.CONFIRMED,
+async function commitProofReview(proof, status, { reviewerId, note = '' } = {}) {
+  if (!proof?.id) throw new Error('Payment proof is missing an identifier.');
+
+  const order = proof.orderId ? await getOrder(proof.orderId) : null;
+  if (proof.orderId && !order) throw new Error('The order linked to this proof could not be found.');
+  if (order && order.latestProofId && order.latestProofId !== proof.id) {
+    throw new Error('This is not the latest payment proof for the order. Review the latest submission instead.');
+  }
+  if (order && !order.latestProofId) {
+    const orderProofs = await getProofsByOrder(order.id);
+    if (orderProofs[0]?.id !== proof.id) {
+      throw new Error('This is not the latest payment proof for the order. Review the latest submission instead.');
+    }
+  }
+
+  const batch = writeBatch(db);
+  batch.update(docRef(COL, proof.id), {
+    status,
     reviewedBy: reviewerId || null,
     reviewedAt: serverTimestamp(),
     reviewNote: note,
+    updatedAt: serverTimestamp(),
   });
 
   if (proof.paymentId) {
-    await updatePaymentStatus(proof.paymentId, PAYMENT_STATUS.CONFIRMED).catch(() => {});
+    batch.update(docRef(COLLECTIONS.PAYMENTS, proof.paymentId), {
+      status,
+      reviewedBy: reviewerId || null,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   }
+
+  // Invoice installments may relate back to an order. Do not mark that order
+  // paid until the invoice balance has actually reached zero.
+  if (order && !proof.invoiceId) {
+    const orderUpdate = {
+      paymentStatus: status,
+      latestProofId: proof.id,
+      updatedAt: serverTimestamp(),
+    };
+    if (status === PROOF_STATUS.CONFIRMED) {
+      orderUpdate.status = ORDER_STATUS.PAYMENT_CONFIRMED;
+    }
+    batch.update(docRef(COLLECTIONS.ORDERS, order.id), orderUpdate);
+  }
+
+  await batch.commit();
+  return order;
+}
+
+/**
+ * Seller/admin confirms a payment proof. The proof, payment ledger and order
+ * payment state are committed together. A receipt is generated only after
+ * that authoritative review batch succeeds.
+ */
+export async function confirmPaymentProof(proof, { reviewerId, business = null, note = '' } = {}) {
+  const order = await commitProofReview(proof, PROOF_STATUS.CONFIRMED, { reviewerId, note });
 
   let invoice = null;
   if (proof.invoiceId) {
@@ -198,28 +255,26 @@ export async function confirmPaymentProof(proof, { reviewerId, business = null, 
   }
 
   let receipt = null;
-  if (proof.orderId) {
-    const order = await getOrder(proof.orderId).catch(() => null);
-    if (order) {
-      await updateOrderPaymentStatus(order.id, PAYMENT_STATUS.CONFIRMED).catch(() => {});
-      await updateOrderStatus(order.id, ORDER_STATUS.PAYMENT_CONFIRMED).catch(() => {});
-
-      // Automatic receipt generation — the buyer gets a downloadable PDF the
-      // instant the payment is verified.
-      receipt = await generateReceiptForOrder(
-        { ...order, paymentStatus: PAYMENT_STATUS.CONFIRMED },
-        {
-          business,
-          paymentMethod: proof.method,
-          paymentReference: proof.transactionReference,
-          amount: proof.amount,
-        }
-      ).catch(() => null);
+  const invoiceSettled = invoice?.status === INVOICE_STATUS.PAID;
+  if (order && (!proof.invoiceId || invoiceSettled)) {
+    if (proof.invoiceId) {
+      await patchDoc(COLLECTIONS.ORDERS, order.id, {
+        paymentStatus: PAYMENT_STATUS.CONFIRMED,
+        status: ORDER_STATUS.PAYMENT_CONFIRMED,
+        latestProofId: proof.id,
+      });
     }
+    receipt = await generateReceiptForOrder(
+      { ...order, paymentStatus: PAYMENT_STATUS.CONFIRMED, status: ORDER_STATUS.PAYMENT_CONFIRMED },
+      {
+        business,
+        paymentMethod: proof.method,
+        paymentReference: proof.transactionReference,
+        amount: proof.invoiceId ? invoice.total : proof.amount,
+      }
+    ).catch(() => null);
   }
 
-  // Tell the buyer their payment went through (payment confirmation).
-  // The seller is the reviewer here, so only the buyer needs this row.
   if (proof.buyerId) {
     await createNotification({
       recipientId: proof.buyerId,
@@ -238,7 +293,6 @@ export async function confirmPaymentProof(proof, { reviewerId, business = null, 
     }).catch(() => {});
   }
 
-  // Immutable audit trail entry — who confirmed what, and when.
   await recordAuditLog({
     actorId: reviewerId,
     action: 'payment_proof.confirmed',
@@ -254,25 +308,9 @@ export async function confirmPaymentProof(proof, { reviewerId, business = null, 
   return { proof: { ...proof, status: PROOF_STATUS.CONFIRMED }, receipt, invoice };
 }
 
-/**
- * Seller/admin rejects a payment proof. The order stays unpaid and the buyer
- * is told why so they can resubmit.
- */
+/** Rejecting a proof leaves its order unpaid and preserves the review reason. */
 export async function rejectPaymentProof(proof, { reviewerId, reason = '' } = {}) {
-  await patchDoc(COL, proof.id, {
-    status: PROOF_STATUS.REJECTED,
-    reviewedBy: reviewerId || null,
-    reviewedAt: serverTimestamp(),
-    reviewNote: reason,
-  });
-
-  if (proof.paymentId) {
-    await updatePaymentStatus(proof.paymentId, PAYMENT_STATUS.REJECTED).catch(() => {});
-  }
-
-  if (proof.orderId) {
-    await updateOrderPaymentStatus(proof.orderId, PAYMENT_STATUS.REJECTED).catch(() => {});
-  }
+  await commitProofReview(proof, PROOF_STATUS.REJECTED, { reviewerId, note: reason });
 
   if (proof.buyerId) {
     await createNotification({

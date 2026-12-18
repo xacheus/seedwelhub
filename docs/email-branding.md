@@ -1,0 +1,36 @@
+# Seedwel Hub account email setup
+
+## What the application sends today
+
+The repository has no SMTP client, email-provider SDK, Cloud Function, or server-side mail API. The only outgoing email actions currently implemented are Firebase Authentication's **email verification** and **password reset** messages. Orders, quotations, payment confirmation, product updates, and administrative activity currently use in-app notifications; no transactional email is sent for those events. There is no OTP email flow.
+
+`src/firebase/auth.js` is the shared account-email entry point. Both Firebase Auth actions now carry a fixed, same-site continuation URL, and both web and Capacitor clients use the public Seedwel Hub website as the continuation origin. The Firebase action code remains provider-generated, single-use, and expiry-checked. Registration now reports a verification-send failure separately from the already-successful account creation and offers a retry on the verification screen.
+
+The Firebase Console owns the actual delivery, sender, subject, and message template. Those project settings cannot be safely changed from this browser-only repository; no email credentials or production Firebase Console access are present here.
+
+## Brand specification for Firebase Authentication templates
+
+Configure these in **Firebase Console → Authentication → Templates**:
+
+- Product/sender display name: **Seedwel Hub** (never “SIDUA”).
+- Sender address and reply-to: use an address on the verified Seedwel Hub sending domain, once that mailbox/provider has been provisioned. Do not invent an address.
+- Logo asset: `https://seedwelhub.com/Reallogo.png` (use the canonical HTTPS host and ensure the image is publicly reachable by email clients).
+- Brand colors: Seedwel green `#22a53d` / dark green `#178a30`; deep navy `#101f36`; light background `#f6f8fb`.
+- Email-safe typography: Arial, Helvetica, sans-serif. Use a centered, single-column layout, generous spacing, high-contrast text, and a solid-color action button. Avoid relying on external stylesheets, JavaScript, background images, or web fonts.
+- Footer: “Seedwel Hub · Buy. Sell. Manage. Grow.” and a link to `https://seedwelhub.com`. Add a support email only after the owner supplies and verifies the real support mailbox.
+
+Use concise subjects such as **Verify your Seedwel Hub email address** and **Reset your Seedwel Hub password**. Explain why the user received the message, what action is needed, and how to request another link. Keep Firebase's generated action link placeholder intact; never substitute a static link, put action codes in analytics, or include passwords, OTPs, bank details, or other secrets in email copy. Keep the provider's plain-text alternative enabled.
+
+Firebase's built-in sender can apply the sender name and message copy but does not provide a general-purpose server-side transactional-email engine. For fully custom responsive HTML templates, custom delivery events, or additional transactional mail, provision a trusted server-side provider and authenticated sending domain first; send only from a trusted backend, use Firebase Admin-generated action links, and do not add provider credentials to Vite/client environment variables.
+
+## Required production configuration and checks
+
+1. Confirm `seedwelhub.com` is owned and served over HTTPS, the logo is publicly available at the URL above, and the actual support/reply-to mailbox is provisioned.
+2. Add each production/staging web origin that should receive an action-link continuation to Firebase Authentication's **Authorized domains**. The existing project uses Firebase Auth domain `phiko-trading.firebaseapp.com`; confirm the production domain is associated with that same Firebase project.
+3. Configure the Firebase verification and password-reset templates, sender display name, and reply-to. Preserve the provider-issued one-time action link.
+4. If sending from a custom domain, publish the selected provider's SPF and DKIM records and a monitored DMARC policy before changing the sender address. DNS/provider configuration is external to this repository.
+5. Send controlled test messages to Gmail, Outlook, and a mobile mail client. Verify sender/reply-to branding, plain-text fallback, logo loading, action-code expiry/one-time use, correct return pages, and delivery failure/retry behavior. No real recipient mail was sent as part of repository verification.
+
+## Event coverage boundary
+
+Do not describe in-app notifications as email delivery. New quotation, order, payment, business-verification, security, and administrator emails should be added only alongside a trusted backend event trigger, a configured provider, retry/idempotency handling, and tests proving that payment emails are emitted only after the existing verified-payment transition.

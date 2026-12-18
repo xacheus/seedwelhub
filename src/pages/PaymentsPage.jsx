@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import ResponsiveTabs from '../components/ResponsiveTabs';
 import { useAuth } from '../contexts/AuthContext';
 import Spinner from '../components/Spinner';
 import Badge from '../components/Badge';
@@ -93,11 +94,10 @@ export default function PaymentsPage() {
       )}
 
       {isSeller && (
-        <div className="tabs" role="tablist">
+        <ResponsiveTabs label="Payment views" selectedKey={view}>
           <button
             type="button"
-            role="tab"
-            aria-selected={view === 'sent'}
+            aria-pressed={view === 'sent'}
             className={`tabs__tab ${view === 'sent' ? 'active' : ''}`}
             onClick={() => setView('sent')}
           >
@@ -105,14 +105,13 @@ export default function PaymentsPage() {
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={view === 'received'}
+            aria-pressed={view === 'received'}
             className={`tabs__tab ${view === 'received' ? 'active' : ''}`}
             onClick={() => setView('received')}
           >
             Payments received ({received.data?.length || 0})
           </button>
-        </div>
+        </ResponsiveTabs>
       )}
 
       {loading && <Spinner size="large" />}

@@ -12,8 +12,12 @@ export default function VerifyEmailPage() {
   const redirectParam = searchParams.get('redirect');
   const destination = redirectParam?.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/';
   const { showToast } = useToast();
-  const [status, setStatus] = useState('idle'); // idle | sending | sent | error
-  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState(() => searchParams.get('emailSend') === 'failed' ? 'error' : 'idle'); // idle | sending | sent | error
+  const [message, setMessage] = useState(() => (
+    searchParams.get('emailSend') === 'failed'
+      ? 'Your account was created, but we could not send the verification email. Check your connection and try sending it again.'
+      : ''
+  ));
   const [verified, setVerified] = useState(false);
 
   const refreshStatus = async () => {

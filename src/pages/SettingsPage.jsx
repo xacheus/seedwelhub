@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import ResponsiveTabs from '../components/ResponsiveTabs';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import Spinner from '../components/Spinner';
@@ -220,13 +221,13 @@ export default function SettingsPage() {
         <h1 className="page__title">Settings</h1>
       </div>
 
-      <div className="tabs">
+      <ResponsiveTabs label="Settings sections" selectedKey={tab}>
         {TABS.map((t) => (
-          <button key={t.id} type="button" className={`tabs__tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} type="button" aria-pressed={tab === t.id} className={`tabs__tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
-      </div>
+      </ResponsiveTabs>
 
       {tab === 'profile' && (
         <div className="panel">

@@ -75,13 +75,29 @@ export default function RegisterPage() {
       // 3. Sync display name / photo onto the Auth profile.
       await syncProfile({ displayName: name, photoURL: photoUrl || null }).catch(() => {});
 
-      // 4. Send verification email.
-      await firebaseSendVerification().catch(() => {});
+      // 4. Send verification email. Account creation has already succeeded, so
+      // a delivery failure must not pretend registration failed or strand the
+      // signed-in user; the verification page will offer a clear retry.
+      let verificationSent = true;
+      try {
+        await firebaseSendVerification();
+      } catch {
+        verificationSent = false;
+      }
 
-      showToast("Account created! Check your email inbox — and your Spam/Junk folder — for the verification link.", 'success');
-      navigate(redirectTo?.startsWith('/') && !redirectTo.startsWith('//')
-        ? `/verify-email?redirect=${encodeURIComponent(redirectTo)}`
-        : '/verify-email');
+      showToast(
+        verificationSent
+          ? 'Account created. Check your email for the Seedwel Hub verification link.'
+          : 'Account created, but the verification email could not be sent. You can retry from the next screen.',
+        verificationSent ? 'success' : 'info'
+      );
+      const verifyParams = new URLSearchParams();
+      if (redirectTo?.startsWith('/') && !redirectTo.startsWith('//')) {
+        verifyParams.set('redirect', redirectTo);
+      }
+      if (!verificationSent) verifyParams.set('emailSend', 'failed');
+      const query = verifyParams.toString();
+      navigate(query ? `/verify-email?${query}` : '/verify-email');
     } catch (err) {
       setError(friendlyAuthError(err));
     } finally {

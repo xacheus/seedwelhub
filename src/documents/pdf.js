@@ -1,6 +1,6 @@
 import { formatCurrency, formatDate } from '../utils/format';
 import { APP_NAME } from '../utils/constants';
-import { REAL_LOGO } from '../assets';
+import originalLogo from '../assets/Reallogo.png';
 import { Capacitor } from '@capacitor/core';
 
 // ---------------------------------------------------------------------------
@@ -25,7 +25,9 @@ const LINE = [214, 219, 228];
 let logoPromise = null;
 function loadLogo() {
   if (!logoPromise) {
-    logoPromise = fetch(REAL_LOGO)
+    // jsPDF's raster embedder is most reliable with the original PNG rather
+    // than the compact WebP used by the on-screen brand components.
+    logoPromise = fetch(originalLogo)
       .then((response) => response.blob())
       .then(
         (blob) =>

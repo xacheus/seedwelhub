@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useNotifications } from '../contexts/NotificationContext';
 import { useToast } from '../contexts/ToastContext';
 import Avatar from '../components/Avatar';
 import Badge from '../components/Badge';
@@ -9,13 +10,13 @@ import Spinner from '../components/Spinner';
 import useAsync from '../hooks/useAsync';
 import { updateProfile } from '../services/userService';
 import { getOrdersByBuyer } from '../services/orderService';
-import { getNotificationsForUser } from '../services/notificationService';
 import { uploadImageToCloudinary } from '../cloudinary/upload';
 import { logout } from '../firebase/auth';
 import { formatDate, relativeTime } from '../utils/format';
 
 export default function ProfilePage() {
   const { user, profile, isAdmin, loading, refreshProfile } = useAuth();
+  const { notifications, loading: notificationsLoading } = useNotifications();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
@@ -29,11 +30,6 @@ export default function ProfilePage() {
     () => (user ? getOrdersByBuyer(user.uid) : Promise.resolve([])),
     [user]
   );
-  const notifications = useAsync(
-    () => (user ? getNotificationsForUser(user.uid) : Promise.resolve([])),
-    [user]
-  );
-
   if (loading || !profile) {
     return (
       <div className="container page"><Spinner size="large" /></div>
@@ -184,13 +180,13 @@ export default function ProfilePage() {
           {/* Recent notifications */}
           <div className="panel">
             <h2 className="panel__title">Recent Activity</h2>
-            {notifications.loading && <Spinner size="sm" />}
-            {!notifications.loading && notifications.data?.length === 0 && (
+            {notificationsLoading && <Spinner size="sm" />}
+            {!notificationsLoading && notifications.length === 0 && (
               <p className="text-muted">No recent activity.</p>
             )}
-            {notifications.data?.length > 0 && (
+            {notifications.length > 0 && (
               <ul>
-                {notifications.data.slice(0, 5).map((n) => (
+                {notifications.slice(0, 5).map((n) => (
                   <li key={n.id} className="notif-item">
                     <div className="notif-item__body">
                       <div className="notif-item__title">{n.title}</div>

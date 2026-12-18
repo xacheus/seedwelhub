@@ -1,5 +1,16 @@
-import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging';
 import { app } from './config';
+
+// Keep the FCM SDK out of the initial JavaScript graph. Messaging is only
+// needed for signed-in foreground updates or the notification settings page;
+// guests should not have to download it before they can browse the marketplace.
+let messagingModulePromise = null;
+
+function loadMessagingModule() {
+  if (!messagingModulePromise) {
+    messagingModulePromise = import('firebase/messaging').catch(() => null);
+  }
+  return messagingModulePromise;
+}
 
 // The public VAPID key is configured client-side. The corresponding private key
 // must live server-side (in the Firebase project settings) and is never placed
@@ -15,16 +26,21 @@ let messagingSupportedPromise = null;
 
 export function messagingSupported() {
   if (!messagingSupportedPromise) {
-    messagingSupportedPromise = isSupported().catch(() => false);
+    messagingSupportedPromise = loadMessagingModule().then((module) =>
+      module ? module.isSupported().catch(() => false) : false
+    );
   }
   return messagingSupportedPromise;
 }
 
 export async function getMessagingInstance() {
-  const supported = await messagingSupported();
-  if (!supported) return null;
+  const [module, supported] = await Promise.all([
+    loadMessagingModule(),
+    messagingSupported(),
+  ]);
+  if (!module || !supported) return null;
   if (!messagingInstance) {
-    messagingInstance = getMessaging(app);
+    messagingInstance = module.getMessaging(app);
   }
   return messagingInstance;
 }
@@ -39,15 +55,18 @@ export async function requestNotificationPermission() {
 }
 
 export async function getFirebaseMessagingToken() {
-  const messaging = await getMessagingInstance();
-  if (!messaging) return { ok: false, reason: 'unsupported' };
+  const [module, messaging] = await Promise.all([
+    loadMessagingModule(),
+    getMessagingInstance(),
+  ]);
+  if (!module || !messaging) return { ok: false, reason: 'unsupported' };
   if (!VAPID_PUBLIC_KEY) return { ok: false, reason: 'no-vapid-key' };
 
   try {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       await navigator.serviceWorker.register('/firebase-messaging-sw.js');
     }
-    const currentToken = await getToken(messaging, {
+    const currentToken = await module.getToken(messaging, {
       vapidKey: VAPID_PUBLIC_KEY,
     });
     if (currentToken) {
@@ -66,10 +85,10 @@ export function subscribeToForegroundMessages(handler) {
   // cancels the pending setup and unsubscribes as soon as it becomes available.
   let unsubscribe = () => {};
   let cancelled = false;
-  getMessagingInstance()
-    .then((instance) => {
-      if (cancelled || !instance) return;
-      unsubscribe = onMessage(instance, handler);
+  Promise.all([getMessagingInstance(), loadMessagingModule()])
+    .then(([instance, module]) => {
+      if (cancelled || !instance || !module) return;
+      unsubscribe = module.onMessage(instance, handler);
     })
     .catch(() => {});
   return () => {

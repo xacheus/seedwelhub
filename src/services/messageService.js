@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, queryOnce, removeDoc } from './_base';
+import { createDoc, getById, patchDoc, queryOnce } from './_base';
 import { arrayRemove, arrayUnion, deleteField, serverTimestamp, where } from '../firebase/firestore';
 import { COLLECTIONS, NOTIFICATION_TYPES } from '../utils/constants';
 import { generateConversationId } from '../utils/ids';
@@ -58,11 +58,14 @@ export async function getConversationsForUser(uid) {
  * Sorting before slicing keeps the newest messages visible even when a
  * conversation has more than the display limit.
  */
-export async function getMessages(conversationId, count = 200) {
+export async function getMessages(conversationId, count = 200, viewerId = null) {
   const messages = await queryOnce(MESSAGES, [
     where('conversationId', '==', conversationId),
   ], { orderBy: ['createdAt', 'asc'] });
-  return messages.slice(-count);
+  const visible = viewerId
+    ? messages.filter((message) => !(message.deletedFor || []).includes(viewerId))
+    : messages;
+  return visible.slice(-count);
 }
 
 export async function sendMessage({
@@ -339,18 +342,19 @@ export async function setConversationMuted(conversationId, uid, muted) {
 export async function setConversationBlocked(conversationId, uid, blocked) {
   return patchDoc(CONVERSATIONS, conversationId, {
     [`blockedBy.${uid}`]: Boolean(blocked),
-    blockedAt: blocked ? serverTimestamp() : deleteField(),
   });
 }
 
-/** Wipes every message in the conversation and resets the inbox preview. */
-export async function clearConversation(conversationId) {
-  const messages = await getMessages(conversationId, 10000);
-  await Promise.all(messages.map((m) => removeDoc(MESSAGES, m.id)));
+/** Hides the conversation's existing messages for this account only. */
+export async function clearConversation(conversationId, viewerId) {
+  if (!viewerId) throw new Error('Sign in to clear this conversation.');
+  const messages = await getMessages(conversationId, 10000, viewerId);
+  await Promise.all(messages.map((message) => patchDoc(MESSAGES, message.id, {
+    deletedFor: arrayUnion(viewerId),
+  })));
   await patchDoc(CONVERSATIONS, conversationId, {
-    lastMessage: '',
-    lastMessageAt: serverTimestamp(),
-    typing: {},
+    [`lastClearedAt.${viewerId}`]: serverTimestamp(),
+    [`lastReadBy.${viewerId}`]: serverTimestamp(),
   });
   return messages.length;
 }

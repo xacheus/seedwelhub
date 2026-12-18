@@ -6907,3 +6907,130 @@ body.chat-workspace-open .app-main {
   .cart-line__controls { gap: 8px; }
   .cart-seller-group__currency { font-size: 11px; }
 }
+
+/* ========================================================================
+   Seedwel Hub shared design-system hardening
+   Keep brand decisions in :root; page and component styles should consume
+   these tokens instead of introducing one-off colours and typography.
+   ======================================================================== */
+:root {
+  --brand-primary: var(--green);
+  --brand-primary-strong: var(--green-dark);
+  --brand-primary-soft: var(--green-soft);
+  --brand-secondary: var(--navy);
+  --brand-secondary-soft: var(--navy-soft);
+  --content-max: 1200px;
+  --type-body: clamp(0.9375rem, 0.91rem + 0.12vw, 1rem);
+  --type-caption: clamp(0.75rem, 0.72rem + 0.08vw, 0.8125rem);
+  --type-page-title: clamp(1.65rem, 1.18rem + 1.5vw, 2.2rem);
+  --type-section-title: clamp(1.25rem, 1.08rem + 0.65vw, 1.625rem);
+  --space-section: clamp(1.5rem, 1.1rem + 1.2vw, 2.5rem);
+  --focus-ring: 0 0 0 3px rgba(34, 165, 61, 0.24);
+  scroll-padding-top: calc(var(--header-h) + 16px);
+}
+
+html { min-width: 320px; }
+body {
+  min-width: 320px;
+  font-size: var(--type-body);
+  line-height: 1.6;
+  overflow-x: clip;
+  overflow-wrap: anywhere;
+  text-rendering: optimizeLegibility;
+}
+#root, .app-shell, .app-main { min-width: 0; }
+.container { max-width: var(--content-max); }
+.page { min-width: 0; }
+.page__title { font-size: var(--type-page-title); line-height: 1.16; text-wrap: balance; }
+.section__title { font-size: var(--type-section-title); line-height: 1.25; text-wrap: balance; }
+h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+p { line-height: 1.65; }
+
+/* Prevent long names, email addresses, document IDs and URLs from widening
+   grid/flex layouts. Intentional horizontal rails/tables keep their own scroll. */
+.grid > *,
+.section__header > *,
+.page__header > *,
+.card,
+.panel,
+.site-header__inner > *,
+.site-header__actions > *,
+.product-card__body,
+.product-card__meta,
+.form__row > * { min-width: 0; }
+.product-card__title,
+.product-card__seller,
+.business-card__name,
+.service-card__title,
+.card h2,
+.card h3,
+.panel__title,
+.form__hint,
+.form__error,
+.notification-row,
+.document-value,
+.kv__value,
+.chat-bubble,
+.table td,
+.table th { overflow-wrap: anywhere; }
+img, video, canvas, svg { max-width: 100%; }
+
+/* Consistent keyboard and validation affordances across reusable controls. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid rgba(34, 165, 61, 0.72);
+  outline-offset: 2px;
+}
+:where(input, textarea, select, button) { font: inherit; }
+.form__input, .form__textarea, .form__select {
+  max-width: 100%;
+  line-height: 1.45;
+}
+.form__textarea { overflow-wrap: anywhere; }
+button, .btn { overflow-wrap: anywhere; }
+.btn { min-width: 0; white-space: normal; text-align: center; }
+:disabled { cursor: not-allowed; }
+
+/* Section rhythm and reusable surface treatment use the existing components. */
+.section { margin-bottom: var(--space-section); }
+.card, .panel { min-width: 0; }
+.img-wrap { min-width: 0; }
+
+/* A visible skip target helps keyboard and switch-access users bypass the
+   full global header without changing the visual design for pointer users. */
+.skip-link {
+  position: fixed;
+  z-index: 1200;
+  top: 8px;
+  left: 8px;
+  transform: translateY(-160%);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: var(--shadow-lg);
+}
+.skip-link:focus { transform: translateY(0); }
+
+@media (max-width: 640px) {
+  :root { --header-h: 60px; }
+  html { scroll-padding-top: calc(var(--header-h) + 10px); }
+  body { font-size: 16px; }
+  input, textarea, select { font-size: 16px; }
+  .container { padding-left: max(14px, var(--gutter)); padding-right: max(14px, var(--gutter)); }
+  .page { padding-top: 22px; padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .page__header { margin-bottom: 21px; }
+  .section__header { align-items: flex-start; flex-wrap: wrap; gap: 8px 14px; }
+  .section__link { white-space: normal; }
+  .grid--2, .grid--3 { grid-template-columns: minmax(0, 1fr); }
+  .site-header { padding-top: env(safe-area-inset-top, 0px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

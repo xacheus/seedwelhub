@@ -19,6 +19,9 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+*.jks
+*.keystore
+google-services.json
 
 # Editor / OS
 .vscode/*

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 const { getPaymentInstructionsForBuyer } = await import('../src/services/sellerPaymentService.js');
 
 let passed = 0;
@@ -91,6 +92,34 @@ await check('seller payment types declare required fields', () => {
   assert.ok(bank.fields.some(f => f.id === 'accountNumber' && f.required));
   const momo = C.sellerPaymentMethodType('mobile_money');
   assert.ok(momo.fields.some(f => f.id === 'phoneNumber' && f.required));
+});
+
+console.log('\nFIRESTORE MESSAGE AND GROUP PRIVACY RULES');
+const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');
+await check('message reads require a conversation/group participant or admin', () => {
+  assert.match(rules, /match \/messages\/\{id\} \{[\s\S]*?allow read: if isAdmin\(\) \|\| canAccessMessage\(resource\.data\);/);
+  assert.doesNotMatch(rules, /match \/messages\/\{id\} \{\s*allow read: if isAdmin\(\) \|\| signedIn\(\);/);
+});
+await check('message creation and update stay participant scoped', () => {
+  assert.match(rules, /allow create: if signedIn\(\)[\s\S]*?canAccessMessage\(request\.resource\.data\);/);
+  assert.match(rules, /allow update: if isAdmin\(\)[\s\S]*?updateOwnMessageReceipt\(resource\.data\)/);
+  assert.match(rules, /hideMessageForSelf\(resource\.data\)/);
+  assert.match(rules, /function senderMessageUpdate\(message\)[\s\S]*?changed\.hasOnly\(\['text', 'edited', 'editedAt'\]\)/);
+  assert.match(rules, /!message\.keys\(\)\.hasAny\(\['groupId'\]\)/);
+});
+await check('conversation participants cannot change the participant list', () => {
+  assert.match(rules, /request\.resource\.data\.participantIds == resource\.data\.participantIds/);
+  assert.match(rules, /&& safeConversationUpdate\(\)/);
+  assert.doesNotMatch(rules, /allow update: if signedIn\(\) && request\.auth\.uid in resource\.data\.participantIds;/);
+});
+await check('private groups are not readable to arbitrary signed-in users', () => {
+  assert.match(rules, /match \/groups\/\{id\} \{\s*allow read: if resource\.data\.visibility == 'public' \|\| isAdmin\(\) \|\| isGroupParticipant\(id\);/);
+});
+await check('ordinary group updates require membership', () => {
+  assert.match(rules, /allow update: if isAdmin\(\)[\s\S]*?isGroupAdmin\(id\)[\s\S]*?isGroupParticipant\(id\) && communalGroupUpdate\(\)/);
+  assert.match(rules, /canChangeOwnGroupMembership\(\);/);
+  assert.match(rules, /request\.resource\.data\.uid == resource\.data\.uid[\s\S]*?request\.resource\.data\.groupId == resource\.data\.groupId[\s\S]*?affectedKeys\(\)\.hasOnly\(\['status', 'muted'\]\)/);
+  assert.match(rules, /request\.resource\.data\.role == 'member'[\s\S]*?request\.resource\.data\.status == 'active'/);
 });
 
 console.log(`\n${passed} assertions passed.`);

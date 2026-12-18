@@ -380,3 +380,32 @@ an optimization boundary, not a correctness one.
   so we never break FCM background messages).
 - Security headers (nosniff, Referrer-Policy, frame denial, HSTS, Permissions-Policy)
   are set in `vercel.json` and mirrored in `firebase.json` for Hosting.
+
+---
+
+## Android (Capacitor)
+
+The repository now includes the Capacitor Android project and native lifecycle
+support. The package ID is `com.seedwelhub.marketplace` and is intended to remain
+stable for app updates. The native wrapper uses the same Firebase/Firestore and
+Cloudinary-backed application rather than a separate demo app.
+
+```bash
+npm ci
+npm run verify
+npm run android:sync
+# Requires Java 17 and an installed Android SDK:
+npm run android:debug
+npm run android:release
+```
+
+Codemagic runs the production build, verification suite, Capacitor sync, and
+release APK/AAB Gradle tasks from `codemagic.yaml`. Secure signing variables and
+native setup notes are in [`docs/android-release.md`](docs/android-release.md).
+A release build is unsigned until the production signing key is added through
+encrypted Codemagic environment variables. Native Android push notifications
+also require the matching Firebase Android app configuration and are not claimed
+as active until provisioned and tested.
+
+The shared design tokens and responsive component conventions are documented in
+[`docs/design-system.md`](docs/design-system.md).

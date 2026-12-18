@@ -205,7 +205,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       setMeta(metaDoc);
 
       const [freshMessages, freshMembers] = await Promise.all([
-        mode === 'direct' ? getMessages(id) : getGroupMessages(id),
+        mode === 'direct' ? getMessages(id, 200, viewerId) : getGroupMessages(id),
         mode === 'group' ? getGroupMembers(id) : Promise.resolve([]),
       ]);
       setMembers(freshMembers);
@@ -794,7 +794,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   const handleClear = useCallback(async () => {
     setBusy(true);
     try {
-      await clearConversation(id);
+      await clearConversation(id, viewerId);
       showToast('Conversation cleared.', 'info');
       setConfirmState(null);
       poll();
@@ -803,7 +803,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
     } finally {
       setBusy(false);
     }
-  }, [id, poll, showToast]);
+  }, [id, poll, showToast, viewerId]);
 
   const handleJoinGroup = useCallback(async () => {
     setBusy(true);
@@ -1250,8 +1250,8 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
               <div className="chat-aside__actions">
                 <DangerButtonFlow
                   label="Clear conversation"
-                  confirmBody="This deletes every message in this conversation for both sides. This cannot be undone."
-                  confirmLabel="Clear everything"
+                  confirmBody="This hides the conversation messages from your account. The other participant keeps their history."
+                  confirmLabel="Clear for me"
                   onConfirm={handleClear}
                   busy={busy}
                 />
@@ -1504,8 +1504,8 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       <ConfirmDialog
         open={confirmState?.kind === 'clear'}
         title="Clear conversation?"
-        body="This deletes every message in this conversation for both sides. This cannot be undone."
-        confirmLabel="Clear"
+        body="This hides the conversation messages from your account. The other participant keeps their history."
+        confirmLabel="Clear for me"
         busy={busy}
         onClose={() => setConfirmState(null)}
         onConfirm={handleClear}

@@ -33,8 +33,14 @@ export default function MessagesPage() {
     return (otherId && conv[`photoURL_${otherId}`]) || conv.otherPhoto || '';
   };
 
+  const previewFor = (conv) => {
+    const clearedAt = timestampMillis(conv.lastClearedAt?.[user.uid]);
+    const lastAt = timestampMillis(conv.lastMessageAt);
+    return clearedAt >= lastAt ? '' : (conv.lastMessage || '');
+  };
+
   const isUnread = (conv) => {
-    if (!conv.lastMessage || !conv.lastMessageAt) return false;
+    if (!previewFor(conv) || !conv.lastMessageAt) return false;
     const readAt = timestampMillis(conv.lastReadBy?.[user.uid]);
     const lastAt = timestampMillis(conv.lastMessageAt);
     return lastAt > readAt;
@@ -86,8 +92,8 @@ export default function MessagesPage() {
                         {blocked && <span className="chat-list__flag" title="Blocked">🚫</span>}
                       </div>
                       <div className="chat-list__item-preview">
-                        {conv.lastMessage || 'No messages yet'}
-                        <span className="text-muted"> · {relativeTime(conv.lastMessageAt)}</span>
+                        {previewFor(conv) || 'No messages yet'}
+                        {previewFor(conv) && <span className="text-muted"> · {relativeTime(conv.lastMessageAt)}</span>}
                       </div>
                     </div>
                     {unread && <span className="chat-list__unread" aria-label="Unread messages" />}

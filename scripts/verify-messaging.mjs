@@ -46,8 +46,8 @@ const ALICE = 'user_alice';
 const BOB = 'user_bob';
 const CAROL = 'user_carol';
 
-const msgsIn = (conversationId) =>
-  getMessages(conversationId, 10000).then((list) => list);
+const msgsIn = (conversationId, viewerId = null) =>
+  getMessages(conversationId, 10000, viewerId).then((list) => list);
 const rawMessages = () => [...(store.get(C.COLLECTIONS.MESSAGES)?.values() || [])];
 const reports = () => [...(store.get(C.COLLECTIONS.REPORTS)?.values() || [])];
 
@@ -207,13 +207,15 @@ await check('presence heartbeats and mute/block preferences persist', async () =
   assert.equal(doc.blockedBy?.[ALICE], true);
 });
 
-await check('clearing wipes every message and resets the preview', async () => {
-  const before = (await msgsIn(conversation.id)).length;
-  const count = await clearConversation(conversation.id);
-  assert.equal(count, before, 'every message should have been removed');
-  assert.equal((await msgsIn(conversation.id)).length, 0);
+await check('clearing hides messages only for the requesting participant', async () => {
+  const before = (await msgsIn(conversation.id, ALICE)).length;
+  const count = await clearConversation(conversation.id, ALICE);
+  assert.equal(count, before, 'all visible messages should be hidden for Alice');
+  assert.equal((await msgsIn(conversation.id, ALICE)).length, 0);
+  assert.equal((await msgsIn(conversation.id, BOB)).length, before, 'Bob retains his history');
   const doc = await getConversation(conversation.id);
-  assert.equal(doc.lastMessage, '');
+  assert.ok(doc.lastClearedAt?.[ALICE]);
+  assert.notEqual(doc.lastMessage, '', 'other participants keep the shared inbox preview');
 });
 
 // ===========================================================================

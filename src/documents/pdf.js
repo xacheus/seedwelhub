@@ -1,6 +1,7 @@
 import { formatCurrency, formatDate } from '../utils/format';
 import { APP_NAME } from '../utils/constants';
 import { REAL_LOGO } from '../assets';
+import { Capacitor } from '@capacitor/core';
 
 // ---------------------------------------------------------------------------
 // PDF writer for the shared document model.
@@ -281,8 +282,39 @@ export async function generateDocumentPdf(doc, { download = true } = {}) {
 
   const filename = `${sanitizeFilename(doc.number || doc.title)}.pdf`;
   if (download) {
+    if (Capacitor.isNativePlatform()) {
+      // A WebView's anchor-based download behaviour varies by Android version.
+      // Write a temporary PDF and invoke the Android share sheet so the user
+      // can save it, print it or open it in a PDF reader.
+      const blob = pdf.output('blob');
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      const base64 = String(dataUrl).split(',')[1];
+      if (!base64) throw new Error('Could not prepare the PDF for sharing.');
+      const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+        import('@capacitor/filesystem'),
+        import('@capacitor/share'),
+      ]);
+      const saved = await Filesystem.writeFile({
+        path: filename,
+        data: base64,
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      await Share.share({
+        title: doc.title || 'Seedwel Hub document',
+        text: `${doc.title || 'Document'} ${doc.number || ''}`.trim(),
+        url: saved.uri,
+        dialogTitle: 'Save or share PDF',
+      });
+      return { filename, native: true };
+    }
     pdf.save(filename);
-    return filename;
+    return { filename, native: false };
   }
   return pdf.output('blob');
 }

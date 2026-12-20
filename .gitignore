@@ -33,3 +33,9 @@ google-services.json
 *.njsproj
 *.sln
 *.sw?
+
+# Generated bulk-import datasets (see scripts/generate-products-csv.mjs)
+seedwel-products-*.csv
+
+# Image-search scratch files (see scripts/product-image-pools.json for the kept URLs)
+image-search/

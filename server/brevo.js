@@ -85,6 +85,10 @@ export async function sendTransactionalEmail({
         accept: 'application/json',
       },
       body: JSON.stringify(payload),
+      // Hard cap: a hung Brevo request must never exhaust the serverless
+      // function's budget and turn into a 504 for the user. Aborts surface as
+      // the retryable 'unreachable' code below.
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
     // Network failure: surface a retryable code, never the underlying error

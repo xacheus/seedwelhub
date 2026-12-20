@@ -37,8 +37,8 @@ const { createInvoiceFromOrder, sendInvoice, markInvoiceViewed, applyInvoicePaym
 const BUYER = { uid: 'buyer_1', name: 'John Banda', email: 'john@test.com', phone: '+260961111111' };
 const SELLER = { uid: 'seller_1' };
 const BUSINESS = {
-  id: 'biz_1', ownerId: SELLER.uid, name: 'Phiko Trading',
-  email: 'sales@phiko.test', phone: '+260970000000', currency: 'ZMW',
+  id: 'biz_1', ownerId: SELLER.uid, name: 'Copper Belt Supplies',
+  email: 'sales@copperbelt.test', phone: '+260970000000', currency: 'ZMW',
 };
 
 const notifs = () => [...(store.get(C.COLLECTIONS.NOTIFICATIONS)?.values() || [])];
@@ -117,7 +117,7 @@ await check('seller is notified of the new order', () => {
 await check('seller configures a payment method', async () => {
   await createPaymentMethod(BUSINESS.id, SELLER.uid, {
     type: 'mobile_money', label: 'Airtel Money',
-    details: { provider: 'Airtel', phoneNumber: '+260970000000', accountName: 'Phiko Trading' },
+    details: { provider: 'Airtel', phoneNumber: '+260970000000', accountName: 'Copper Belt Supplies' },
     instructions: 'Use your order number as the reference.',
     isActive: true,
   });
@@ -430,7 +430,7 @@ await check('quotation renders as a complete PDF-ready document', async () => {
   const doc = buildDocument(C.DOCUMENT_TYPES.QUOTATION, updated, { business: BUSINESS });
   assert.equal(doc.title, 'QUOTATION');
   assert.match(doc.number, /^SH-QUO-/);
-  assert.equal(doc.seller.name, 'Phiko Trading');       // seller info
+  assert.equal(doc.seller.name, 'Copper Belt Supplies');       // seller info
   assert.equal(doc.customer.name, 'John Banda');        // buyer info
   assert.ok(doc.items.length > 0);                      // items + qty + unit price
   assert.ok(doc.meta.some((m) => m.label === 'Valid until'));

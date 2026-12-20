@@ -54,7 +54,7 @@ const { buildDocument } = await import('../src/documents/model.js');
 const { DOCUMENT_TYPES } = await import('../src/utils/constants.js');
 
 const business = {
-  name: 'Phiko Trading', email: 'sales@phiko.test',
+  name: 'Copper Belt Supplies', email: 'sales@copperbelt.test',
   phone: '+260 97 000 0000', address: 'Lusaka, Zambia',
 };
 
@@ -75,8 +75,8 @@ check('renders without throwing', () => assert.ok(html.length > 500));
 check('shows the document title', () => assert.match(html, /PAYMENT RECEIPT/));
 check('shows the document number', () => assert.match(html, /SH-RCP-000001/));
 check('SELLER block present', () => {
-  assert.match(html, /Phiko Trading/);
-  assert.match(html, /sales@phiko\.test/);
+  assert.match(html, /Copper Belt Supplies/);
+  assert.match(html, /sales@copperbelt\.test/);
 });
 check('BUYER block present', () => {
   assert.match(html, /John Banda/);
@@ -510,7 +510,7 @@ check('a seller promo banner is prepended to the carousel with its countdown', (
     promoBanners: [{
       id: 'b1', headline: 'WEEKEND SALE', subline: 'Up to 30% OFF',
       image: 'https://x.test/banner.jpg', discountPercent: 30,
-      businessName: 'Phiko Trading', endAt: Date.now() + 5 * 3600 * 1000,
+      businessName: 'Copper Belt Supplies', endAt: Date.now() + 5 * 3600 * 1000,
     }],
   }));
   assert.match(html, /WEEKEND SALE/);

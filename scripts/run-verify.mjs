@@ -29,6 +29,7 @@ const UNIT_SUITES = [
   '/scripts/verify-promotions.mjs',
   '/scripts/verify-render.mjs',
   '/scripts/verify-commerce.mjs',
+  '/scripts/verify-vercel.mjs',
 ];
 
 // Suites that need the Firestore mock swapped in.

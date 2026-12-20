@@ -106,7 +106,7 @@ export const EMAIL_TEMPLATES = {
         ['Fulfilment', c.order.fulfillment || 'delivery'],
       ],
       ctaLabel: 'View order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
       note: 'Pay using the instructions on the order page, then submit your payment proof so the seller can confirm it.',
     }),
   },
@@ -123,7 +123,7 @@ export const EMAIL_TEMPLATES = {
         ['Buyer phone', c.order.buyerPhone || '—'],
       ],
       ctaLabel: 'Open order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'order-dispatched': {
@@ -139,7 +139,7 @@ export const EMAIL_TEMPLATES = {
         ['Instructions', c.order.deliveryInstructions || '—'],
       ],
       ctaLabel: 'Track order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'order-delivered': {
@@ -150,7 +150,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'The buyer confirmed that order ' + c.order.orderNumber + ' arrived. You can mark the order complete once everything is settled.',
       rows: [['Order number', c.order.orderNumber], ['Total', c.amountText]],
       ctaLabel: 'View order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'order-completed': {
@@ -161,7 +161,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'Order ' + c.order.orderNumber + ' has been marked complete by both sides. Thank you for trading on Seedwel Hub!',
       rows: [['Order number', c.order.orderNumber], ['Total', c.amountText]],
       ctaLabel: 'View order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'order-issue-reported': {
@@ -176,7 +176,7 @@ export const EMAIL_TEMPLATES = {
         ['Details', c.issueNote || '—'],
       ],
       ctaLabel: 'Open order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'order-issue-acknowledged': {
@@ -190,7 +190,7 @@ export const EMAIL_TEMPLATES = {
         ['Problem', c.issueLabel],
       ],
       ctaLabel: 'Open order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
 
@@ -207,7 +207,7 @@ export const EMAIL_TEMPLATES = {
         ['Reference', c.reference],
       ],
       ctaLabel: 'Review proof',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
       note: 'Confirming generates the buyer receipt and cannot be undone.',
     }),
   },
@@ -219,7 +219,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'The seller opened your payment proof for review. You will receive another message as soon as there is a decision.',
       rows: [['Order number', c.order.orderNumber], ['Amount', c.amountText]],
       ctaLabel: 'View order',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'payment-proof-confirmed': {
@@ -234,7 +234,7 @@ export const EMAIL_TEMPLATES = {
         ['Receipt', c.receiptNumber || 'Issued'],
       ],
       ctaLabel: 'View receipt',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
   'payment-proof-rejected': {
@@ -248,7 +248,7 @@ export const EMAIL_TEMPLATES = {
         ['Reason', c.reason || 'No reason given'],
       ],
       ctaLabel: 'Resubmit proof',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
       note: 'If you believe this is wrong, use Buyer help on the order page to ask an administrator to review it.',
     }),
   },
@@ -263,7 +263,7 @@ export const EMAIL_TEMPLATES = {
         ['What is needed', c.reason || 'A clearer payment screenshot or transaction reference'],
       ],
       ctaLabel: 'Update payment proof',
-      ctaUrl: link(`/orders/${c.order.id}`),
+      ctaUrl: link(`/order/${c.order.id}`),
     }),
   },
 
@@ -280,7 +280,7 @@ export const EMAIL_TEMPLATES = {
         ['Seller', c.businessName],
       ],
       ctaLabel: 'Download receipt',
-      ctaUrl: link(`/orders/${c.orderId ? `/${c.orderId}` : ''}`.replace('//', '/')),
+      ctaUrl: c.orderId ? link(`/order/${c.orderId}`) : link('/receipts'),
     }),
   },
   'invoice-created': {
@@ -295,7 +295,7 @@ export const EMAIL_TEMPLATES = {
         ['Due date', c.dueDate || '—'],
       ],
       ctaLabel: 'View invoice',
-      ctaUrl: link('/documents/invoices'),
+      ctaUrl: link('/invoices'),
     }),
   },
   'invoice-paid': {
@@ -306,7 +306,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'Invoice ' + c.docNumber + ' has been fully paid. Thank you!',
       rows: [['Invoice number', c.docNumber], ['Amount', c.amountText]],
       ctaLabel: 'View invoice',
-      ctaUrl: link('/documents/invoices'),
+      ctaUrl: link('/invoices'),
     }),
   },
   'invoice-overdue-reminder': {
@@ -321,7 +321,7 @@ export const EMAIL_TEMPLATES = {
         ['Due date', c.dueDate || '—'],
       ],
       ctaLabel: 'Pay invoice',
-      ctaUrl: link('/documents/invoices'),
+      ctaUrl: link('/invoices'),
     }),
   },
 
@@ -338,7 +338,7 @@ export const EMAIL_TEMPLATES = {
         ['Note', c.note || '—'],
       ],
       ctaLabel: 'Respond',
-      ctaUrl: link('/documents/quotations'),
+      ctaUrl: link('/quotations'),
     }),
   },
   'quotation-received': {
@@ -353,7 +353,7 @@ export const EMAIL_TEMPLATES = {
         ['Valid until', c.validUntil || '—'],
       ],
       ctaLabel: 'View quotation',
-      ctaUrl: link('/documents/quotations'),
+      ctaUrl: link('/quotations'),
     }),
   },
   'quotation-accepted': {
@@ -364,7 +364,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'Your quotation was accepted. Create the order or invoice to continue the sale.',
       rows: [['Quotation number', c.docNumber], ['Total', c.amountText]],
       ctaLabel: 'Open quotation',
-      ctaUrl: link('/documents/quotations'),
+      ctaUrl: link('/quotations'),
     }),
   },
   'quotation-declined': {
@@ -375,7 +375,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'The buyer declined the quotation. You can follow up or revise the offer.',
       rows: [['Quotation number', c.docNumber]],
       ctaLabel: 'Open quotation',
-      ctaUrl: link('/documents/quotations'),
+      ctaUrl: link('/quotations'),
     }),
   },
   'quotation-expiring': {
@@ -386,7 +386,7 @@ export const EMAIL_TEMPLATES = {
       intro: 'Your quotation expires soon. Review it before it lapses.',
       rows: [['Quotation number', c.docNumber], ['Valid until', c.validUntil || '—']],
       ctaLabel: 'View quotation',
-      ctaUrl: link('/documents/quotations'),
+      ctaUrl: link('/quotations'),
     }),
   },
 
@@ -428,7 +428,7 @@ export const EMAIL_TEMPLATES = {
         ['Latest message', c.message || '—'],
       ],
       ctaLabel: 'Open ticket',
-      ctaUrl: link('/support'),
+      ctaUrl: link('/orders'),
     }),
   },
   'account-security-notice': {

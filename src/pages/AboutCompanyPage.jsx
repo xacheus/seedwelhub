@@ -67,7 +67,17 @@ export default function AboutCompanyPage() {
         <dl className="kv">
           <dt>Registered name</dt><dd>Seedwel Investment Limited</dd>
           <dt>Trading as</dt><dd>Seedwel Hub</dd>
-          <dt>Group</dt><dd>Phiko Trading</dd>
+          <dt>Founder</dt>
+          <dd>
+            <a href="https://xacheus.com/about" target="_blank" rel="noreferrer">Zacheus Simbaya</a>
+            {' — Country Director, Seedwel Investment Limited'}
+          </dd>
+          <dt>Contact</dt>
+          <dd>
+            WhatsApp +268 76581804 / 0973028342
+            {' · '}
+            <a href="mailto:admin@xacheus.com">admin@xacheus.com</a>
+          </dd>
           <dt>Platform</dt><dd>Marketplace &amp; transaction management</dd>
         </dl>
       </div>

@@ -36,9 +36,11 @@ const TYPE_PREVIEWS = {
 /** Where a shared context card links to. */
 export function contextHref(context) {
   if (!context?.kind) return null;
-  if (context.kind === 'product') return `/products/${context.id}`;
-  if (context.kind === 'order') return `/orders/${context.id}`;
-  if (context.kind === 'quotation') return '/documents/quotations';
+  // Keep these in sync with the React Router paths in src/App.jsx —
+  // product/order details are singular (/product/:id, /order/:id).
+  if (context.kind === 'product') return `/product/${context.id}`;
+  if (context.kind === 'order') return `/order/${context.id}`;
+  if (context.kind === 'quotation') return context.id ? `/quotation/${context.id}` : '/quotations';
   return null;
 }
 

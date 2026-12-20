@@ -1,6 +1,7 @@
 import { createDoc, getById, patchDoc, queryOnce, removeDoc } from './_base';
 import { where } from '../firebase/firestore';
 import { COLLECTIONS } from '../utils/constants';
+import { apiFetch, canFallback } from './_api';
 
 const COL = COLLECTIONS.PAYMENT_METHODS;
 
@@ -54,6 +55,13 @@ export async function setPaymentMethodActive(id, isActive) {
  * buyer has a genuine active transaction with the seller (an order they own,
  * or an invoice addressed to them). Anyone else gets an empty list.
  *
+ * Disclosure path: the relationship is checked here first (defence in depth),
+ * then the FULL details are released by the trusted endpoint
+ * `api/payment-methods.js`, which verifies the same relationship server-side
+ * before reading `paymentMethods` (whose rules only allow owner/admin reads).
+ * When no server is configured (local development) the direct read below is
+ * used so the app keeps working before the hardened rules are deployed.
+ *
  * @param {object} options
  * @param {string} options.businessId
  * @param {string} options.buyerId
@@ -76,6 +84,13 @@ export async function getPaymentInstructionsForBuyer({
 
   if (!ownsOrder && !ownsInvoice) return [];
 
+  const query = order
+    ? `orderId=${encodeURIComponent(order.id)}`
+    : `invoiceId=${encodeURIComponent(invoice.id)}`;
+  const result = await apiFetch(`/api/payment-methods?${query}`, { method: 'GET' });
+  if (result.ok) return result.json?.methods || [];
+  if (!canFallback(result)) return [];
+
   const methods = await getSellerPaymentMethods(businessId).catch(() => []);
   return (methods || []).filter((method) => method.isActive !== false);
 }
@@ -94,6 +109,18 @@ export async function getPaymentInstructionsForBuyer({
  */
 export async function getAcceptedMethodSummary(businessId) {
   if (!businessId) return [];
+  const result = await apiFetch(
+    `/api/payment-methods?businessId=${encodeURIComponent(businessId)}`,
+    { method: 'GET' }
+  );
+  if (result.ok && Array.isArray(result.json?.methods)) {
+    return result.json.methods.map((method) => ({
+      id: method.id,
+      type: method.type,
+      label: method.label || '',
+    }));
+  }
+  if (!canFallback(result)) return [];
   const methods = await getSellerPaymentMethods(businessId).catch(() => []);
   return (methods || [])
     .filter((method) => method.isActive !== false)

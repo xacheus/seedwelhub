@@ -5,6 +5,7 @@ import { generateOrderNumber } from '../utils/ids';
 import { createNotification } from './notificationService';
 import { formatCurrency } from '../utils/format';
 import { DEFAULT_CURRENCY, currencyCode } from '../utils/constants';
+import { apiFetch, canFallback } from './_api';
 
 const COL = COLLECTIONS.ORDERS;
 const ITEMS = COLLECTIONS.ORDER_ITEMS;
@@ -69,7 +70,47 @@ export async function createOrder({ buyerId, businessId, items, ...data }) {
 // Places an order and creates the in-app notifications for both the buyer and
 // the seller/provider. Kept in the order service so every "buy" / "request"
 // entry point gets the same behavior.
-export async function placeOrder({
+//
+// Trust: when the deployment has a configured server, the order is created by
+// `api/checkout.js`, which re-prices every line from live catalogue documents
+// (src/utils/checkoutPolicy.js), validates stock, delivery fees and payment
+// methods server-side, decrements stock transactionally and writes the
+// notifications. Client-supplied totals are never stored. The client-side path
+// below remains ONLY as the local-development fallback (501 / no server) and
+// is what the offline verification suites exercise.
+export async function placeOrder(input) {
+  const result = await apiFetch('/api/checkout', {
+    body: {
+      lines: (input.items || []).map((item) => ({
+        type: item.type === 'service' ? 'service' : 'product',
+        refId: item.productId || item.serviceId,
+        quantity: item.quantity,
+        price: item.price,
+      })),
+      buyerName: input.buyerName,
+      buyerPhone: input.buyerPhone,
+      paymentMethod: input.paymentMethod,
+      address: input.address,
+      note: input.note,
+      fulfillment: input.fulfillmentMethod === 'delivery' ? 'delivery' : 'pickup',
+      businessName: input.businessName || '',
+    },
+  });
+  if (result.ok && result.json?.order) return result.json.order;
+  if (!canFallback(result)) {
+    const message =
+      result.json?.message ||
+      (result.status === 429
+        ? 'Too many orders placed in a short time. Please wait a moment and try again.'
+        : 'Could not place the order. Please try again.');
+    const error = new Error(message);
+    error.code = result.json?.error || 'checkout-failed';
+    throw error;
+  }
+  return placeOrderLocal(input);
+}
+
+export async function placeOrderLocal({
   buyerId,
   businessId,
   businessName,

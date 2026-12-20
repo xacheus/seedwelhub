@@ -13,8 +13,8 @@ const check = (name, fn) => {
 };
 
 const business = {
-  id: 'b1', name: 'Phiko Trading', ownerName: 'A. Phiri',
-  email: 'sales@phiko.test', phone: '+260 97 000 0000',
+  id: 'b1', name: 'Copper Belt Supplies', ownerName: 'A. Phiri',
+  email: 'sales@copperbelt.test', phone: '+260 97 000 0000',
   address: 'Lusaka, Zambia', currency: 'ZMW',
 };
 
@@ -33,7 +33,7 @@ const receipt = buildDocument(DOCUMENT_TYPES.RECEIPT, {
 
 check('title is PAYMENT RECEIPT', () => assert.equal(receipt.title, 'PAYMENT RECEIPT'));
 check('number carries SH-RCP prefix', () => assert.match(receipt.number, /^SH-RCP-\d{6}$/));
-check('seller resolved from business', () => assert.equal(receipt.seller.name, 'Phiko Trading'));
+check('seller resolved from business', () => assert.equal(receipt.seller.name, 'Copper Belt Supplies'));
 check('buyer resolved', () => assert.equal(receipt.customer.name, 'John Banda'));
 check('items normalised', () => assert.equal(receipt.items.length, 2));
 check('line amount = qty x price', () => assert.equal(receipt.items[0].amount, 500));

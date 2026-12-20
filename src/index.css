@@ -4862,6 +4862,31 @@ a.chat-card--own:hover { background: rgba(255, 255, 255, 0.3); }
 .chat-card__meta { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12px; opacity: 0.85; }
 .chat-card__meta span:first-child { font-weight: 700; }
 
+/* Icons — inline SVG (see src/components/Icon.jsx) */
+.icon { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }
+
+/* Skeletons — stable-layout loading placeholders */
+.skeleton {
+  display: block;
+  background: linear-gradient(90deg, #e9edf3 25%, #f4f7fa 50%, #e9edf3 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-text { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.skeleton-card {
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px; padding: 12px;
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
 /* Thread pagination + marketplace share picker */
 .chat-load-older { display: flex; justify-content: center; padding: 6px 12px; }
 .chat-share-picker {

@@ -20,6 +20,7 @@ const UNIT_SUITES = [
   '/scripts/verify-message-email.mjs',
   '/scripts/verify-checkout.mjs',
   '/scripts/verify-email-templates.mjs',
+  '/scripts/verify-media.mjs',
   '/scripts/verify-android.mjs',
   '/scripts/verify-layout.mjs',
   '/scripts/verify-navigation.mjs',

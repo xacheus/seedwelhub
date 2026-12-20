@@ -1,12 +1,24 @@
 // A single component for the required page states: loading, empty, error,
 // success/not-found. Keeps the "every page must have states" rule consistent.
 import Spinner from './Spinner';
+import { Skeleton, SkeletonText, SkeletonGrid } from './Skeleton';
 import { WATERMARK_LOGO } from '../assets';
 
-export function LoadingState({ label = 'Loading…' }) {
+export function LoadingState({ label = 'Loading…', variant = 'skeleton' }) {
+  // Skeletons keep the layout stable while content loads (design system);
+  // `variant="spinner"` remains available for tight inline spaces.
+  if (variant === 'spinner') {
+    return (
+      <div className="page-state">
+        <Spinner size="large" label={label} />
+      </div>
+    );
+  }
   return (
-    <div className="page-state">
-      <Spinner size="large" label={label} />
+    <div className="page-state" role="status" aria-live="polite" aria-label={label}>
+      <Skeleton width="42%" height={28} />
+      <SkeletonText lines={2} />
+      <SkeletonGrid count={6} />
     </div>
   );
 }

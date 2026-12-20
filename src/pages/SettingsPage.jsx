@@ -9,6 +9,7 @@ import { updateProfile } from '../services/userService';
 import { createNotification } from '../services/notificationService';
 import { NOTIFICATION_TYPES } from '../utils/constants';
 import { sendPasswordReset, isEmailVerified, sendVerificationEmail, logout } from '../firebase/auth';
+import { getLowDataMode, setLowDataMode } from '../utils/media';
 import { getFirebaseMessagingToken, requestNotificationPermission } from '../firebase/messaging';
 import {
   getDeviceTokensForUser,
@@ -63,6 +64,7 @@ export default function SettingsPage() {
   const [pushLoading, setPushLoading] = useState(true);
   // Per-category notification preferences, persisted on the user profile.
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
+  const [lowData, setLowData] = useState(getLowDataMode());
   const [prefsSaving, setPrefsSaving] = useState(false);
 
   // Mirror the saved preferences from the profile whenever it (re)loads.
@@ -341,6 +343,26 @@ export default function SettingsPage() {
         <div className="panel">
           <h2 className="panel__title">Privacy</h2>
           <p className="text-muted">Your profile, orders and messages are private. You control who sees your content.</p>
+
+          <div className="notif-prefs" style={{ marginTop: 16 }}>
+            <label className="notif-prefs__row">
+              <span>
+                <strong>Low-data mode</strong>
+                <small style={{ display: 'block' }}>
+                  Serve smaller images and lighter previews — ideal for metered mobile data.
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                checked={lowData}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setLowData(on);
+                  setLowDataMode(on);
+                }}
+              />
+            </label>
+          </div>
         </div>
       )}
 

@@ -15,7 +15,13 @@ The canonical tokens live in `src/index.css` under `:root`:
 
 ## Component conventions
 
-Prefer existing shared components in `src/components/` (`Button`, `Badge`, `ProductCard`, `ServiceCard`, `BusinessCard`, `PageState`, `Spinner`, `Image`, and the form classes) before adding a new visual pattern. Reuse the existing `.container`, `.page`, `.section`, `.grid`, `.card`, `.panel`, and `.form__*` layout classes. Any new component should define loading, empty, error, focus, and narrow-screen states where relevant.
+Prefer existing shared components in `src/components/` (`Button`, `Badge`, `ProductCard`, `ServiceCard`, `BusinessCard`, `PageState`, `Spinner`, `Image`, `Icon`, `Skeleton`, and the form classes) before adding a new visual pattern. Reuse the existing `.container`, `.page`, `.section`, `.grid`, `.card`, `.panel`, and `.form__*` layout classes. Any new component should define loading, empty, error, focus, and narrow-screen states where relevant.
+
+### Icons, skeletons and images
+
+- **Icons**: interface glyphs use `src/components/Icon.jsx` (inline SVG, `currentColor`), never emoji — emoji render differently per platform and break the one-marketplace identity. New surfaces must use `<Icon name="…" />`; legacy emoji are being replaced screen by screen. User-generated content (messages, reviews) keeps whatever the user typed.
+- **Loading**: content blocks use `Skeleton` / `SkeletonCard` / `SkeletonGrid` (see `src/components/Skeleton.jsx`) so layout stays stable; `Spinner` is for inline/button-sized waits. `LoadingState` renders the skeleton page shape by default.
+- **Images**: `Image` delivers Cloudinary assets through the presets in `src/utils/media.js` (`card` ~400px, `detail` ~800px, `preview` ~1200px, `avatar` ~200px, `f_auto,q_auto`) and honours **low-data mode** (Settings → Privacy), which caps everything at card width with `q_auto:low`.
 
 ## Content and responsive rules
 

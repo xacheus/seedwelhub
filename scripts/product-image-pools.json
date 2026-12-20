@@ -1,0 +1,313 @@
+{
+ "fabric": [
+  "https://i.ebayimg.com/images/g/z1MAAeSwrA5n9pkU/s-l1600.jpg",
+  "https://images-na.ssl-images-amazon.com/images/I/71BsdftG5hL.jpg",
+  "https://i.ebayimg.com/images/g/BM0AAeSwXWxoGTK8/s-l500.jpg",
+  "https://m.media-amazon.com/images/I/916wFzsOmIL.jpg"
+ ],
+ "maize": [
+  "https://i.pinimg.com/originals/74/f7/b5/74f7b5e64bd6bf8f957c4cffd6a19c3b.jpg"
+ ],
+ "cement": [
+  "https://images.pexels.com/photos/6474342/pexels-photo-6474342.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/29519165/pexels-photo-29519165/free-photo-of-stack/of-cement-bags-in-warehouse-setting.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "fert": [
+  "https://images.pexels.com/photos/9854639/pexels-photo-9854639.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5472000/pexels-photo-5472000.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/31673795/pexels-photo-31673795/free-photo-of-hands-holding-granular-fertilizer-outdoors.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "seeds": [
+  "https://images.pexels.com/photos/7782153/pexels-photo-7782153.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7782201/pexels-photo-7782201.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9154522/pexels-photo-9154522.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "oil": [
+  "https://images.pexels.com/photos/9814631/pexels-photo-9814631.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7296399/pexels-photo-7296399.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6213751/pexels-photo-6213751.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/17542135/pexels-photo-17542135/free-photo-of-bottle-of-olive-oil.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "phone": [
+  "https://images.pexels.com/photos/3623358/pexels-photo-3623358.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11237829/pexels-photo-11237829.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/50614/pexels-photo-50614.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/13886741/pexels-photo-13886741.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "power": [
+  "https://images.pexels.com/photos/37475677/pexels-photo-37475677/free-photo-of-smartphone-charging-with-portable-power-bank.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11031423/pexels-photo-11031423.png?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/37475662/pexels-photo-37475662/free-photo-of-smartphone-charging-with-power-bank-on-wooden-surface.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5948354/pexels-photo-5948354.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "tops": [
+  "https://images.pexels.com/photos/8217375/pexels-photo-8217375.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9558766/pexels-photo-9558766.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4066293/pexels-photo-4066293.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9558567/pexels-photo-9558567.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "tv": [
+  "https://images.pexels.com/photos/6527054/pexels-photo-6527054.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3423817/pexels-photo-3423817.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6527044/pexels-photo-6527044.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/14614673/pexels-photo-14614673.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "audio": [
+  "https://images.pexels.com/photos/14309809/pexels-photo-14309809.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6023354/pexels-photo-6023354.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4917455/pexels-photo-4917455.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/14309812/pexels-photo-14309812.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "computer": [
+  "https://images.pexels.com/photos/2148217/pexels-photo-2148217.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10499853/pexels-photo-10499853.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7856673/pexels-photo-7856673.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11045876/pexels-photo-11045876.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "appliance": [
+  "https://images.pexels.com/photos/2343467/pexels-photo-2343467.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8186493/pexels-photo-8186493.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5825422/pexels-photo-5825422.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6835090/pexels-photo-6835090.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "solar": [
+  "https://images.pexels.com/photos/356049/pexels-photo-356049.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/356036/pexels-photo-356036.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9893729/pexels-photo-9893729.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/13627639/pexels-photo-13627639.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "footwear": [
+  "https://images.pexels.com/photos/6481918/pexels-photo-6481918.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5413302/pexels-photo-5413302.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/13236696/pexels-photo-13236696.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8979069/pexels-photo-8979069.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "bags": [
+  "https://images.pexels.com/photos/14757770/pexels-photo-14757770.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/1381562/pexels-photo-1381562.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/14757769/pexels-photo-14757769.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8801089/pexels-photo-8801089.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "skincare": [
+  "https://images.pexels.com/photos/10825662/pexels-photo-10825662.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/16378442/pexels-photo-16378442/free-photo-of-pump-bottles-with-skincare-products.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10825666/pexels-photo-10825666.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7797107/pexels-photo-7797107.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "fragrance": [
+  "https://images.pexels.com/photos/11711807/pexels-photo-11711807.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/13380129/pexels-photo-13380129.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/1961789/pexels-photo-1961789.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4938275/pexels-photo-4938275.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "salon": [
+  "https://images.pexels.com/photos/7697224/pexels-photo-7697224.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7697316/pexels-photo-7697316.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7518744/pexels-photo-7518744.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7697219/pexels-photo-7697219.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "paint": [
+  "https://images.pexels.com/photos/4616238/pexels-photo-4616238.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/17974467/pexels-photo-17974467/free-photo-of-paint-cans-on-a-colorful-surface.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6764238/pexels-photo-6764238.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/39557894/pexels-photo-39557894.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "plumbing": [
+  "https://images.pexels.com/photos/12142829/pexels-photo-12142829.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "tiles": [
+  "https://images.pexels.com/photos/11285344/pexels-photo-11285344.png?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11285486/pexels-photo-11285486.png?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11285500/pexels-photo-11285500.png?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11285489/pexels-photo-11285489.png?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "furniture": [
+  "https://images.pexels.com/photos/10476663/pexels-photo-10476663.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "beds": [
+  "https://images.pexels.com/photos/7227614/pexels-photo-7227614.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7227620/pexels-photo-7227620.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7227611/pexels-photo-7227611.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8089073/pexels-photo-8089073.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "bedding": [
+  "https://images.pexels.com/photos/8251695/pexels-photo-8251695.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4108813/pexels-photo-4108813.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3030684/pexels-photo-3030684.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5629134/pexels-photo-5629134.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "cookware": [
+  "https://images.pexels.com/photos/12156176/pexels-photo-12156176.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5782042/pexels-photo-5782042.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "clean": [
+  "https://images.pexels.com/photos/3177257/pexels-photo-3177257.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6195111/pexels-photo-6195111.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "tyre": [
+  "https://images.pexels.com/photos/441103/pexels-photo-441103.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10123980/pexels-photo-10123980.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/16685597/pexels-photo-16685597/free-photo-of-close-up-of-a-car-tire.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/21694/pexels-photo.jpg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "battery_car": [
+  "https://images.pexels.com/photos/5572260/pexels-photo-5572260.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/32282232/pexels-photo-32282232/free-photo-of-car-battery-with-jumper-cables-attached.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "fuel": [
+  "https://i.pinimg.com/originals/72/39/d9/7239d965b882573ed2c6a9fe428d4c6d.jpg",
+  "https://i.pinimg.com/originals/38/66/b7/3866b76e27db8032bd6bd58ab694403c.jpg",
+  "https://i.pinimg.com/originals/5e/59/0f/5e590fcd2e65687a473fbf5528f57f6d.jpg"
+ ],
+ "gas": [
+  "https://images.pexels.com/photos/3722212/pexels-photo-3722212.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "sports": [
+  "https://images.pexels.com/photos/37234016/pexels-photo-37234016/free-photo-of-soccer-ball-on-green-field-close-up.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/13142768/pexels-photo-13142768.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/40532746/pexels-photo-40532746/free-photo-of-close-up-of-soccer-ball-on-green-grass-field.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/18447406/pexels-photo-18447406/free-photo-of-soccer-ball-on-grass.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "toys": [
+  "https://images.pexels.com/photos/3662651/pexels-photo-3662651.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3662820/pexels-photo-3662820.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3661350/pexels-photo-3661350.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3661337/pexels-photo-3661337.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "books": [
+  "https://images.pexels.com/photos/4102615/pexels-photo-4102615.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/158834/pexels-photo-158834.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4861379/pexels-photo-4861379.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/12596070/pexels-photo-12596070.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "cycle": [
+  "https://images.pexels.com/photos/255934/pexels-photo-255934.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10904932/pexels-photo-10904932.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11985984/pexels-photo-11985984.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/7930382/pexels-photo-7930382.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "moto": [
+  "https://images.pexels.com/photos/9606939/pexels-photo-9606939.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9607257/pexels-photo-9607257.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/12000109/pexels-photo-12000109.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/1915149/pexels-photo-1915149.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "stationery": [
+  "https://images.pexels.com/photos/5712455/pexels-photo-5712455.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6203310/pexels-photo-6203310.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5712453/pexels-photo-5712453.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8251117/pexels-photo-8251117.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "travel": [
+  "https://images.pexels.com/photos/8212229/pexels-photo-8212229.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8276910/pexels-photo-8276910.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9185817/pexels-photo-9185817.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/9185811/pexels-photo-9185811.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "bath": [
+  "https://images.pexels.com/photos/12932367/pexels-photo-12932367.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/282892/pexels-photo-282892.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4210372/pexels-photo-4210372.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/12679/pexels-photo-12679.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "roofing": [
+  "https://images.pexels.com/photos/3523623/pexels-photo-3523623.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/34597567/pexels-photo-34597567/free-photo-of-corrugated-metal-roof-against-blue-sky.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/12289648/pexels-photo-12289648.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10900775/pexels-photo-10900775.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "bricks": [
+  "https://images.pexels.com/photos/40059192/pexels-photo-40059192/free-photo-of-stacked-red-bricks-in-construction-site.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/35931036/pexels-photo-35931036/free-photo-of-close-up-of-stacked-red-clay-bricks-wall.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/40354429/pexels-photo-40354429/free-photo-of-stack/of-red-clay-bricks-for-construction.png?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/678289/pexels-photo-678289.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "hair": [
+  "https://images.pexels.com/photos/6923222/pexels-photo-6923222.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6923197/pexels-photo-6923197.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6923450/pexels-photo-6923450.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6923241/pexels-photo-6923241.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "watch": [
+  "https://images.pexels.com/photos/2373730/pexels-photo-2373730.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/16739807/pexels-photo-16739807/free-photo-of-close-up-of-a-black-mans-wristwatch.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10478973/pexels-photo-10478973.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5404637/pexels-photo-5404637.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "tins": [
+  "https://images.pexels.com/photos/5538236/pexels-photo-5538236.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6591428/pexels-photo-6591428.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/35972716/pexels-photo-35972716/free-photo-of-open-tin-can-with-spoon-on-white-background.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5532659/pexels-photo-5532659.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "tea": [
+  "https://images.pexels.com/photos/4122828/pexels-photo-4122828.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/20228243/pexels-photo-20228243/free-photo-of-coffee-in-cup-standing-on-a-book.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/videos/28676844/pexels-photo-28676844.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/videos/28635262/coffeeegrounds-cup-of-coffee-saucer-teacup-28635262.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "snacks": [
+  "https://images.pexels.com/photos/266706/pexels-photo-266706.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4168645/pexels-photo-4168645.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/302539/pexels-photo-302539.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5992267/pexels-photo-5992267.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "spices": [
+  "https://images.pexels.com/photos/3735147/pexels-photo-3735147.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/12034533/pexels-photo-12034533.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3735145/pexels-photo-3735145.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3735206/pexels-photo-3735206.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "dairy": [
+  "https://images.pexels.com/photos/8236169/pexels-photo-8236169.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/31424889/pexels-photo-31424889/free-photo-of-brown-chicken-eggs-in-a-carton-in-peru.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/10111498/pexels-photo-10111498.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3980617/pexels-photo-3980617.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "formal": [
+  "https://images.pexels.com/photos/30033723/pexels-photo-30033723/free-photo-of-professional-portrait-of-a-confident-man-in-suit.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/2216606/pexels-photo-2216606.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/31647491/pexels-photo-31647491/free-photo-of-stylish-man-in-grey-suit-against-studio-background.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/33844633/pexels-photo-33844633/free-photo-of-professional-portrait-of-a-businessman-in-a-suit.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "makeup": [
+  "https://images.pexels.com/photos/7290613/pexels-photo-7290613.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/1499511/pexels-photo-1499511.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/15898036/pexels-photo-15898036/free-photo-of-close-up-of-makeup-brushes.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/13599855/pexels-photo-13599855.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "wellness": [
+  "https://images.pexels.com/photos/8038565/pexels-photo-8038565.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/3823208/pexels-photo-3823208.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4498178/pexels-photo-4498178.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6193715/pexels-photo-6193715.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "firstaid": [
+  "https://images.pexels.com/photos/5664736/pexels-photo-5664736.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5149758/pexels-photo-5149758.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5125748/pexels-photo-5125748.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11826940/pexels-photo-11826940.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "pets": [
+  "https://images.pexels.com/photos/8434727/pexels-photo-8434727.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/6568950/pexels-photo-6568950.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8434770/pexels-photo-8434770.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/8434670/pexels-photo-8434670.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "light": [
+  "https://images.pexels.com/photos/11605252/pexels-photo-11605252.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/577513/pexels-photo-577513.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/22491191/pexels-photo-22491191/free-photo-of-hand-holding-glowing-light-bulb.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/4517013/pexels-photo-4517013.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "generator": [
+  "https://images.pexels.com/photos/18816918/pexels-photo-18816918/free-photo-of-technicians-tinkering-with-a-power-generator.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/5693845/pexels-photo-5693845.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/31973806/pexels-photo-31973806/free-photo-of-historic-siemens-halske-generator-at-zeche-zollern.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ],
+ "ppe": [
+  "https://images.pexels.com/photos/9754819/pexels-photo-9754819.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/11427400/pexels-photo-11427400.jpeg?auto=compress&cs=tinysrgb&w=800",
+  "https://images.pexels.com/photos/16368412/pexels-photo-16368412/free-photo-of-construction-worker-gripping-a-handle.jpeg?auto=compress&cs=tinysrgb&w=800"
+ ]
+}

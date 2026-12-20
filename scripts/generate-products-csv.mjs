@@ -10,7 +10,7 @@
 //
 // Usage: node scripts/generate-products-csv.mjs [output-path]
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const HEADERS = [
   'name', 'category', 'description', 'price', 'currency', 'sku',
@@ -1064,6 +1064,123 @@ const DATA = {
   ] },
 };
 
+// ---- product images -------------------------------------------------------
+// Pools of real image URLs per product family (Pexels free licence, plus
+// hotlink-friendly marketplace CDNs), collected via image search. Sellers can
+// replace these with their own product photos after import (dashboard upload).
+const POOLS = JSON.parse(
+  readFileSync(new URL('./product-image-pools.json', import.meta.url), 'utf8'),
+);
+
+// Ordered keyword rules: first match wins. Families not matched fall back to a
+// sensible pool for their category (CATEGORY_POOL), never to a blank cell.
+const RULES = [
+  // transport & auto
+  [/car battery/i, 'battery_car'],
+  [/tyre|inner tube|wheel rim|wheel nuts|jack hydraulic|seat cover|floor mat|steering wheel|sun shade|car vacuum|dash camera|phone mount|boot organiser|roof rack|mud flap|bull bar|side steps/i, 'tyre'],
+  [/motorcycle|helmet/i, 'moto'],
+  [/bicycle/i, 'cycle'],
+  [/brake pad|brake disc|clutch|shock absorber|suspension|radiator|fan belt|alternator|starter motor|wiper|spark plug|timing belt/i, 'battery_car'],
+  [/engine oil|gear oil|brake fluid|coolant|transmission fluid|grease|oil filter|air filter|fuel filter|oil treatment|degreaser/i, 'oil'],
+  // energy
+  [/generator|stabiliser|changeover|earthing|battery charger/i, 'generator'],
+  [/solar|inverter|tubular battery|charge controller|lantern|street light|battery water/i, 'solar'],
+  // agriculture
+  [/fertilis|gypsum/i, 'fert'],
+  [/seed/i, 'seeds'],
+  [/layers mash|broiler|pig meal|dairy meal|horse feed|pellets|chicken grower|fish meal/i, 'fert'],
+  [/herbicide|fungicide|insecticide|acaricide|rat poison|bird repellent|weedkiller|acaricide dip/i, 'oil'],
+  [/hand hoe|panga|slasher|sprayer|watering can|wheelbarrow|fork hoe|sheller|chaff|garden rake|measuring tape|irrigation/i, 'ppe'],
+  // food
+  [/peanut butter/i, 'oil'],
+  [/kapenta|dried fish|mopane/i, 'fish'],
+  [/maize|mealie|samp|millet|sorghum|chikanda|ifisashi|cassava|sweet potato|pumpkin|butternut|cucumber|pineapple whole|watermelon|avocado/i, 'maize'],
+  [/rice|sugar|salt|flour/i, 'maize'],
+  [/cooking oil|vinegar|sauce|mayonnaise|dressing|honey|soy sauce/i, 'oil'],
+  [/milk powder|powdered milk|fresh milk|cheese|butter 250g|margarine|yoghurt|ice cream|eggs/i, 'dairy'],
+  [/tinned|pilchards|baked beans|sweetcorn|peas tin|fruit cocktail|chakalaka|tomato paste|jelly|jam|peaches tin|pineapple tin|mushrooms tin/i, 'tins'],
+  [/bottled water|squash|cola|juice|energy drink/i, 'tins'],
+  [/tea|coffee|milo/i, 'tea'],
+  [/bread|doughnut|scone|swiss roll|muffin|pizza base|vetkoek|crumpet|cake|baking powder|yeast|vanilla essence|cocoa powder/i, 'bakery'],
+  [/biscuit|crisps|chocolate|sweets|snack|popcorn|brittle|cracker/i, 'snacks'],
+  [/curry|paprika|pepper|garlic powder|royco|spice|turmeric|cinnamon|chilli|bay leaves|stock cubes|tamarind/i, 'spices'],
+  [/frozen|sausage|mince|beef stew|chicken pieces/i, 'fish'],
+  [/foil|cling|serviette|storage container|lunch box|thermal flask|coffee mug|nshima|water glass|shopping bag/i, 'cookware'],
+  // electronics
+  [/smartphone|itel |tecno|galaxy|redmi|oppo|vivo|nokia|feature phone/i, 'phone'],
+  [/usb|charger|power bank|phone case|screen protector|car phone holder|earphone|earbuds/i, 'power'],
+  [/\btv\b|television|decoder|antenna|tv wall|hdmi/i, 'tv'],
+  [/speaker|soundbar|home theatre|radio|headset|earbuds/i, 'audio'],
+  [/laptop|macbook|thinkpad|aspire|pavilion|tablet|mouse|keyboard|hard drive|flash drive|laptop bag|router|ups|webcam|projector|drone|cctv|smartwatch|fitness band|ring light|tripod/i, 'computer'],
+  [/electric iron|stand fan|rechargeable fan|kettle|blender|toaster|microwave|fridge|freezer|rice cooker/i, 'appliance'],
+  [/bulb|lamp|strip light|floodlight|torch/i, 'light'],
+  [/extension box|surge protector|multimeter|soldering|heat shrink|battery aa|battery aaa|junction box|conduit|socket|switch|distribution board|mcb|isolator|circuit breaker|trunking|electrical cable/i, 'electric'],
+  [/playstation|gaming|console/i, 'toys'],
+  // fashion
+  [/chitenge|fabric|ankara|kente|suiting fabric|denim fabric|poplin|lace fabric|silk fabric|voile|canvas fabric|fleece fabric/i, 'fabric'],
+  [/suit |safari suit|senator|waistcoat|tie |wedding|embroidered shirt/i, 'formal'],
+  [/kids|baby onesie|baby blanket|baby romper|school socks|school shirt|school trousers|children/i, 'kidswear'],
+  [/shoe|sneaker|sandal|boot|crocs|heel|ballet flat|slip-on|gum boots|insole/i, 'footwear'],
+  [/handbag|wallet|backpack|duffel|waist bag|tote|belt |sun hat|baseball cap|beanie|scarf/i, 'bags'],
+  [/wristwatch|bracelet|necklace|anklet|earring|ring set|bangle|pendant|watch strap/i, 'watch'],
+  [/sunglasses|reading glasses|blue-light|glasses case/i, 'watch'],
+  [/t-shirt|polo|jeans|chinos|tracksuit|formal shirt|cargo short|jacket|hoodie|vest|pyjama|blouse|legging|skirt|palazzo|cardigan|two-piece|nightdress|sports bra|camisole|thermal|boxer|briefs|panties|cotton bra|socks|undervest|dress|gown|peplum|headwrap|safari shirt|bomber|denim jacket|rain suit|ankle boot/i, 'tops'],
+  [/hair band|shoe polish|shoe brush|shoe laces|suspenders|rain poncho|tie & pocket/i, 'tops'],
+  // beauty & health
+  [/hair food|relaxer|braiding|weave|wig|edge control|hair spray|conditioner|shampoo|hair oil|comb/i, 'hair'],
+  [/make-?up|mascara|eyeliner|lipstick|foundation|nail polish|manicure/i, 'makeup'],
+  [/clipper|trimmer|hair dryer|curling/i, 'salon'],
+  [/shea|petroleum jelly|lotion|sunscreen|cleanser|moisturiser|sponge|body butter|vitamin e|aloe|face mask|soap|hand wash|sanitary|tampon|deodorant|toothpaste|toothbrush|floss|mouthwash|razor|shaving|lip balm|baby/i, 'skincare'],
+  [/paracetamol|ibuprofen|antiseptic|cotton wool|plaster|bandage|thermometer|blood pressure|malaria|rehydration|vitamin|multivitamin|sanitiser|face shield|surgical mask|gloves|oximeter|nebuliser|wheelchair|walking stick|crutch|compression|neck support|heat patch|eye drops/i, 'firstaid'],
+  [/herbal tea relax|essential oil|massage|hot water bottle|weighing scale|yoga|resistance|foam roller|acupressure|omega/i, 'wellness'],
+  [/body spray|toilette|parfum|perfume|aftershave|diffuser|scented candle|freshener|linen spray|body mist|perfume oil/i, 'fragrance'],
+  // construction
+  [/cement/i, 'cement'],
+  [/roofing|ridge capping|gutter/i, 'roofing'],
+  [/steel bar|binding wire|wire mesh|chain link|barbed wire/i, 'roofing'],
+  [/sand|quarry|crushed stone|gravel|aggregate|lime 25kg|plaster sand/i, 'bricks'],
+  [/brick|block|paving|kerb|interlocking/i, 'bricks'],
+  [/paint|primer|varnish|paint roller|paint brush|thinner|wall putty/i, 'paint'],
+  [/pvc|ppr|valve|water tap|toilet seat|wash basin|shower head|water tank|pressure pump/i, 'plumbing'],
+  [/door|window|burglar|handle set|mortise|hinge|window sill|security gate|door stopper/i, 'door'],
+  [/tile|grout|adhesive|skirting|vinyl|laminate|marble|spacer|cutter manual/i, 'tiles'],
+  [/pick axe|spade|shovel|spirit level|tape measure|claw hammer|crow bar|scaffold|trowel|bucket|concrete mixer/i, 'ppe'],
+  [/pine plank|plywood|mdf|chipboard|ceiling board|roof truss|formwork|decking|preservative|timber/i, 'timber'],
+  // retail home
+  [/mattress|bed base/i, 'beds'],
+  [/towel|bath mat|shower curtain|laundry|washing powder|fabric softener|bleach|clothes pegs|drying rack|ironing board/i, 'bath'],
+  [/pot |pot set|sufuria|pan |pressure cooker|cutlery|dinner set|serving bowl|chopping board|knives|dish rack|serving tray|chafing|table cloth|cake stand|chip box/i, 'cookware'],
+  [/plastic chair|plastic table|coffee table|dining|tv stand|bookshelf|wardrobe|shoe rack|shoe cabinet/i, 'furniture'],
+  [/duvet|bed sheet|blanket|pillow|mattress protector|mosquito net|crib|cushion/i, 'bedding'],
+  [/mop|broom|scrub|toilet cleaner|glass cleaner|disinfectant|air freshener|dustpan|sponge|bin bags|floor polish|cleaning cloth/i, 'clean'],
+  [/wall clock|photo frame|wall mirror|curtain|rug|artificial plant|vase|wall art/i, 'furniture'],
+  [/a4 paper|ballpoint|exercise book|stapler|file folder|whiteboard|desk organiser|calculator|notebook|marker|label sticker|exam pad/i, 'stationery'],
+  [/school bag|pencil case|colouring|mathematical set|ruler|glue stick|scissors school|water bottle school|lunch bag|dictionary|map book/i, 'stationery'],
+  [/novel|motivational|story book|cookbook|business guide|bible|hymn|audiobook|book ends|reading light/i, 'books'],
+  [/suitcase|luggage|travel pillow|camping tent|sleeping bag|cooler box|picnic|folding chair|folding table|umbrella|raincoat/i, 'travel'],
+  [/dog food|cat food|leash|collar|bird cage|fish tank|garden pot|flower seed|lawn mower|garden gloves|hosepipe/i, 'pets'],
+  // other
+  [/charcoal|firewood|braai|firelighters|matches|paraffin|candle|lamp oil/i, 'fuel'],
+  [/gas cylinder|gas burner/i, 'gas'],
+  [/remote control car|doll|building blocks|board game|puzzle|kite|toy|art set/i, 'toys'],
+  [/football|netball|basketball|skipping rope/i, 'sports'],
+  [/disposable|balloon|party|gift wrap|greeting card/i, 'toys'],
+  [/padlock|key ring|rope|adhesive tape|super glue|tool box|sewing kit|doormat/i, 'ppe'],
+];
+
+const CATEGORY_POOL = {
+  Agriculture: 'fert',
+  'Food & Beverage': 'maize',
+  Electronics: 'phone',
+  Fashion: 'tops',
+  'Beauty & Health': 'skincare',
+  Construction: 'cement',
+  Retail: 'cookware',
+  Wholesale: 'maize',
+  'Transport & Logistics': 'tyre',
+  Other: 'toys',
+};
+
 // ---- build rows -----------------------------------------------------------
 
 function escapeCell(value) {
@@ -1076,6 +1193,12 @@ for (const [category, group] of Object.entries(DATA)) {
   if (!VALID_CATEGORIES.has(category)) throw new Error(`Invalid category: ${category}`);
   group.items.forEach(([name, unit, price, desc], i) => {
     const clean = desc.trim();
+    let pool = null;
+    for (const [re, key] of RULES) {
+      if (re.test(name)) { pool = POOLS[key]; break; }
+    }
+    if (!pool || !pool.length) pool = POOLS[CATEGORY_POOL[category]] || POOLS.maize;
+    const at = rows.length;
     rows.push({
       name,
       category,
@@ -1086,8 +1209,8 @@ for (const [category, group] of Object.entries(DATA)) {
       stock: '100',
       unit,
       location: LOCATIONS[rows.length % LOCATIONS.length],
-      image_url: '',
-      image_url_2: '',
+      image_url: pool[at % pool.length],
+      image_url_2: pool.length > 1 ? pool[(at + 1) % pool.length] : '',
       image_url_3: '',
     });
   });
@@ -1105,6 +1228,7 @@ for (const row of rows) {
   if (row.stock !== '100') throw new Error(`Bad stock for ${row.name}`);
   if (!(Number(row.price) > 0)) throw new Error(`Bad price for ${row.name}`);
   if (row.currency !== 'ZMW') throw new Error(`Bad currency for ${row.name}`);
+  if (!/^https:\/\/\S+$/.test(row.image_url)) throw new Error(`Bad image for ${row.name}`);
 }
 if (rows.length !== 1000) throw new Error(`Expected 1000 rows, got ${rows.length}`);
 

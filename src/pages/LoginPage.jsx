@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { signIn, authErrorInfo } from '../firebase/auth';
+import { signIn, authErrorInfo, getCurrentUser } from '../firebase/auth';
 import { useToast } from '../contexts/ToastContext';
 import { GENERIC_AUTH_MESSAGE } from '../utils/authErrors';
 
@@ -28,8 +28,22 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await signIn(email.trim(), password);
+      const destination = redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/';
+      const signedIn = getCurrentUser();
+      // Unverified accounts keep their existing access (verification is not a
+      // gate in the current security policy), but they get the professional
+      // request-a-code screen once — with a clear option to continue anyway.
+      if (signedIn && !signedIn.emailVerified) {
+        showToast('Welcome back! Your email address is not verified yet.', 'info');
+        const params = new URLSearchParams({ autostart: '1', optional: '1' });
+        if (redirectTo?.startsWith('/') && !redirectTo.startsWith('//')) {
+          params.set('redirect', redirectTo);
+        }
+        navigate(`/verify-email?${params.toString()}`);
+        return;
+      }
       showToast('Welcome back to Seedwel Hub!', 'success');
-      navigate(redirectTo?.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/');
+      navigate(destination);
     } catch (err) {
       setError(authErrorInfo(err));
     } finally {

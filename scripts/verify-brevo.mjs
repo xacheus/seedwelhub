@@ -7,8 +7,8 @@ import {
   isBrevoConfigured,
   sendTransactionalEmail,
 } from '../server/brevo.js';
-import { buildVerificationEmail } from '../server/verificationTemplate.js';
-import { composeAndSendVerification } from '../server/verificationComposer.js';
+import { buildVerificationOtpEmail } from '../server/verificationTemplate.js';
+import { composeAndSendOtpEmail } from '../server/verificationComposer.js';
 import {
   DEFAULT_CONTINUE_URL,
   continueUrlFromEnv,
@@ -134,120 +134,117 @@ await check('treats a network failure as retryable and hides the transport error
   );
 });
 
-console.log('\nVERIFICATION EMAIL TEMPLATE');
+console.log('\nVERIFICATION OTP EMAIL TEMPLATE');
 
-const LINK = 'https://phiko-trading.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=ABC123&continueUrl=https%3A%2F%2Fseedwelhub.vercel.app%2Fverify-email';
+const OTP_CODE = '481516';
 
-await check('builds a branded, single-column message with the action link', () => {
-  const mail = buildVerificationEmail({ name: 'Chanda Mwale', email: 'chanda@example.com', link: LINK });
-  assert.equal(mail.subject, 'Verify your Seedwel Hub email address');
+await check('builds a branded, single-column message with the six-digit code', () => {
+  const mail = buildVerificationOtpEmail({ name: 'Chanda Mwale', email: 'chanda@example.com', code: OTP_CODE });
+  assert.equal(mail.subject, 'Your SeedwelHub Verification Code');
   assert.match(mail.htmlContent, /Seedwel Hub/);
   assert.match(mail.htmlContent, /Buy\. Sell\. Manage\. Grow\./);
-  // HTML escapes the ampersands in the href; clients decode them on click.
-  const escapedLink = LINK.replaceAll('&', '&amp;');
-  assert.ok(
-    mail.htmlContent.includes(escapedLink),
-    'the action link must appear in the HTML with escaped ampersands'
-  );
+  assert.ok(mail.htmlContent.includes(OTP_CODE), 'the code must appear in the HTML');
+  assert.ok(mail.textContent.includes(`Verification code: ${OTP_CODE}`), 'plain text must carry the code');
   assert.match(mail.htmlContent, /#22a53d/i);
   assert.match(mail.textContent, /chanda@example\.com/);
-  // The plain-text part keeps the raw link so a text-only client can use it.
-  assert.ok(mail.textContent.includes(LINK), 'plain text must carry the raw link');
+  assert.match(mail.htmlContent, /expires in\s*<strong>10 minutes<\/strong>|expires in[\s\S]{0,80}10 minutes/i);
+  assert.match(mail.textContent, /expires in 10 minutes/i);
+});
+
+await check('carries the security notice and support contact', () => {
+  const mail = buildVerificationOtpEmail({ name: 'A', email: 'a@b.co', code: OTP_CODE });
+  assert.match(mail.textContent, /never ask/i);
+  assert.match(mail.htmlContent, /never ask/i);
+  assert.match(mail.textContent, /admin@xacheus\.com/);
+  assert.match(mail.htmlContent, /mailto:admin@xacheus\.com/);
+});
+
+await check('never carries a Firebase verification link', () => {
+  const mail = buildVerificationOtpEmail({ name: 'A', email: 'a@b.co', code: OTP_CODE });
+  for (const part of [mail.htmlContent, mail.textContent, mail.subject]) {
+    assert.doesNotMatch(part, /oobCode/i);
+    assert.doesNotMatch(part, /mode=verifyEmail/i);
+    assert.doesNotMatch(part, /auth\/action/i);
+    assert.doesNotMatch(part, /continueUrl/i);
+    assert.doesNotMatch(part, /handleCodeInApp/i);
+  }
+  // The only clickable destinations are the public site and a support mailto.
+  for (const href of mail.htmlContent.matchAll(/href="([^"]+)"/g)) {
+    assert.ok(
+      href[1] === 'https://seedwelhub.vercel.app' || href[1].startsWith('mailto:'),
+      `unexpected link in verification mail: ${href[1]}`
+    );
+  }
 });
 
 await check('has no tracking pixel or remote script (prefetch would burn the code)', () => {
-  const mail = buildVerificationEmail({ name: 'A', email: 'a@b.co', link: LINK });
+  const mail = buildVerificationOtpEmail({ name: 'A', email: 'a@b.co', code: OTP_CODE });
   assert.doesNotMatch(mail.htmlContent, /<script/i);
   assert.doesNotMatch(mail.htmlContent, /width="1"|height="1"/i);
-  // The only image is the public logo.
   const images = mail.htmlContent.match(/<img\b/gi) || [];
   assert.equal(images.length, 1);
 });
 
 await check('escapes user-supplied values', () => {
-  const mail = buildVerificationEmail({
+  const mail = buildVerificationOtpEmail({
     name: '<script>alert(1)</script>',
     email: 'a<b>@example.com',
-    link: LINK,
+    code: OTP_CODE,
   });
   assert.doesNotMatch(mail.htmlContent, /<script>alert/);
   assert.match(mail.htmlContent, /&lt;script&gt;/);
   assert.match(mail.htmlContent, /a&lt;b&gt;@example\.com/);
 });
 
-await check('refuses a non-HTTPS action link', () => {
-  assert.throws(
-    () => buildVerificationEmail({ email: 'a@b.co', link: 'http://insecure.example/action' }),
-    /HTTPS verification link/
-  );
+await check('refuses anything that is not a six-digit code', () => {
+  for (const bad of ['12345', '1234567', 'abcdef', '', null, '12 34 56']) {
+    assert.throws(
+      () => buildVerificationOtpEmail({ email: 'a@b.co', code: bad }),
+      /six-digit code/,
+      `accepted ${JSON.stringify(bad)}`
+    );
+  }
 });
 
-console.log('\nVERIFICATION ORCHESTRATION (generate → build → deliver)');
+console.log('\nVERIFICATION OTP ORCHESTRATION (build → deliver)');
 
-const ACTION_LINK =
-  'https://phiko-trading.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=ABC123';
-
-await check('generates the Firebase link first, then delivers the branded mail', async () => {
-  const generated = [];
+await check('composes the branded mail and delivers it to the sender', async () => {
   const sent = [];
-  const result = await composeAndSendVerification({
+  const result = await composeAndSendOtpEmail({
     email: 'buyer@example.com',
     displayName: 'Chanda Mwale',
-    generateLink: async (email) => {
-      generated.push(email);
-      return ACTION_LINK;
-    },
+    code: OTP_CODE,
     sendEmail: async (mail) => {
       sent.push(mail);
       return { messageId: '<id@brevo>' };
     },
   });
 
-  assert.deepEqual(generated, ['buyer@example.com']);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, 'buyer@example.com');
-  assert.equal(sent[0].subject, 'Verify your Seedwel Hub email address');
-  assert.ok(sent[0].htmlContent.includes(ACTION_LINK.replaceAll('&', '&amp;')));
-  assert.ok(sent[0].textContent.includes(ACTION_LINK));
+  assert.equal(sent[0].subject, 'Your SeedwelHub Verification Code');
+  assert.ok(sent[0].htmlContent.includes(OTP_CODE));
+  assert.ok(sent[0].textContent.includes(OTP_CODE));
   assert.equal(result.sent, true);
   assert.equal(result.messageId, '<id@brevo>');
 });
 
-await check('does not send anything when Firebase refuses to mint a link', async () => {
-  let delivered = 0;
-  await assert.rejects(
-    () =>
-      composeAndSendVerification({
-        email: 'gone@example.com',
-        generateLink: async () => {
-          throw Object.assign(new Error('no user record'), { code: 'auth/user-not-found' });
-        },
-        sendEmail: async () => {
-          delivered += 1;
-          return {};
-        },
-      }),
-    /no user record/
-  );
-  assert.equal(delivered, 0, 'no provider quota should be spent');
-});
-
-await check('the generated link is never returned to the caller', async () => {
-  const result = await composeAndSendVerification({
+await check('the composer result never echoes the code', async () => {
+  const result = await composeAndSendOtpEmail({
     email: 'buyer@example.com',
-    generateLink: async () => ACTION_LINK,
+    code: OTP_CODE,
     sendEmail: async () => ({ messageId: null }),
   });
-  assert.equal(JSON.stringify(result).includes('oobCode'), false);
+  assert.equal(JSON.stringify(result).includes(OTP_CODE), false);
   assert.deepEqual(Object.keys(result).sort(), ['messageId', 'sent']);
 });
 
 await check('a delivery failure propagates so the endpoint can report 502', async () => {
   await assert.rejects(
     () =>
-      composeAndSendVerification({
+      composeAndSendOtpEmail({
         email: 'buyer@example.com',
-        generateLink: async () => ACTION_LINK,
+        code: OTP_CODE,
         sendEmail: async () => {
           throw new EmailDeliveryError('Brevo rejected the message', { status: 400, code: 'rejected' });
         },
@@ -283,28 +280,35 @@ const apiSource = await read('api/send-verification.js');
 const authSource = await read('src/firebase/auth.js');
 
 await check('the endpoint authenticates the caller and throttles resends', () => {
-  assert.match(apiSource, /verifyIdToken/);
-  assert.match(apiSource, /Bearer/);
+  assert.match(apiSource, /verifyCaller/);
+  assert.match(apiSource, /getAdminAuth/);
   assert.match(apiSource, /SEND_COOLDOWN_MS/);
   assert.match(apiSource, /401/);
   assert.match(apiSource, /429/);
 });
 
-await check('an unconfigured deployment tells the client to fall back', () => {
+await check('an unconfigured deployment answers 501 configured:false', () => {
   assert.match(apiSource, /configured: false/);
   assert.match(apiSource, /501/);
 });
 
-await check('the endpoint never returns the link or the API key', () => {
+await check('the endpoint never returns the code or the API key', () => {
   assert.doesNotMatch(apiSource, /JSON\.stringify\([^)]*apiKey/);
-  assert.doesNotMatch(apiSource, /res(ponse)?\.json\(\s*link/);
+  // The plaintext code is handed to the email sender exactly once and is part
+  // of no JSON response.
+  assert.match(apiSource, /code: issued\.code/);
+  assert.equal((apiSource.match(/issued\.code/g) || []).length, 1);
+  assert.doesNotMatch(apiSource, /sendJson\(response, 200, \{[^}]*\bcode\b/);
   assert.match(apiSource, /via: 'brevo'/);
 });
 
-await check('the client tries Brevo first and falls back to Firebase', () => {
+await check('the client uses only the server-side code flow (no Firebase links)', () => {
   assert.match(authSource, /api\/send-verification/);
-  assert.match(authSource, /fallback/);
-  assert.match(authSource, /sendEmailVerification\(/);
+  assert.match(authSource, /api\/verify-code/);
+  assert.match(authSource, /requestVerificationOtp/);
+  assert.match(authSource, /verifyVerificationOtp/);
+  assert.doesNotMatch(authSource, /sendEmailVerification\(/);
+  assert.doesNotMatch(authSource, /applyActionCode\(/);
   assert.match(authSource, /APP_ORIGIN/);
 });
 

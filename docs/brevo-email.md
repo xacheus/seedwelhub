@@ -1,39 +1,48 @@
-# Email verification through Brevo
+# Email verification through Brevo (six-digit OTP codes)
 
-Seedwel Hub now sends the **email-verification message through Brevo**, while
-Firebase Authentication remains the authority for the verification code.
+Seedwel Hub sends **email verification as a six-digit code delivered by Brevo**.
+Firebase Authentication remains the authority for accounts and for the
+`emailVerified` flag; Firebase action links are deliberately **not** part of
+this workflow.
 
 ## Why it works this way
 
-Firebase Authentication's built-in verification/password-reset emails are
-generated **and delivered by Google**; Auth has no SMTP setting, so it cannot be
-pointed at Brevo. To use Brevo you have to own the delivery step:
+Firebase Authentication's built-in verification emails are generated **and
+delivered by Google**; Auth has no SMTP setting, so it cannot be pointed at
+Brevo. To use Brevo you have to own the code end to end — so instead of an
+action link, the server now issues its own one-time code:
 
 ```
-signup / "Resend email"
+registration / "Resend Code"
         │
         ▼
-POST /api/send-verification         (api/send-verification.js)
+POST /api/send-verification              (api/send-verification.js)
    • proves identity with a Firebase ID token
-   • throttles resends (60 s per user)
+   • issues a crypto-random 6-digit code (server/otpService.js)
+   • stores ONLY a salted HMAC-SHA256 hash in Firestore (`emailOtps`)
+   • enforces: 10-min expiry · 5 attempts · 60-s resend cooldown ·
+     5 codes / 15 min per account · per-IP throttle · old codes invalidated
         │
         ▼
-Firebase Admin SDK                  (server/firebaseAdmin.js → verificationService.js)
-   • generateEmailVerificationLink()  ← the single-use, expiring code stays Firebase's
+Brevo transactional API                  (server/brevo.js)
+   • branded HTML + plain-text message with the code prominent
         │
         ▼
-Brevo transactional API             (server/brevo.js)
-   • branded HTML + plain-text message
+User types the code into /verify-email
         │
         ▼
-Recipient clicks → Firebase action handler → redeems code →
-redirects to /verify-email?…  (VERIFICATION_CONTINUE_URL)
+POST /api/verify-code                    (api/verify-code.js)
+   • atomic validate-and-consume (one transaction; single-use)
+   • flips emailVerified on the Firebase Auth record via the Admin SDK
+   • mirrors the flag onto the users/{uid} profile document
 ```
 
-If the endpoint is not configured (local dev, a preview without secrets, or a
-deployment missing the keys) the client **silently falls back** to Firebase's own
-sender, so signup never dead-ends. `POST /api/send-verification` answers
-`501 { configured: false }` in that case.
+The plaintext code exists only in the send pipeline (memory → email body). It
+is never stored, never logged, and never returned to any client. If the
+endpoint is not configured (local dev, a preview without secrets) both
+endpoints answer `501 { configured: false }`; the client shows a clear
+"verification is not configured" message — there is **no Firebase-link
+fallback** for verification.
 
 ## What you must set in the deployment
 
@@ -48,78 +57,104 @@ encrypted secret store). They are read only by `/api/*`; they are **not**
 | `BREVO_SENDER_NAME` | no | Defaults to `Seedwel Hub`. |
 | `BREVO_REPLY_TO` | no | Real mailbox if you want replies (e.g. support@…). |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | yes* | The service-account JSON on one line. |
-| `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` | yes* | Alternative to the JSON, as separate variables (`\n` escapes are handled). |
-| `VERIFICATION_CONTINUE_URL` | no | Where the link lands after Firebase redeems the code. Defaults to `https://seedwelhub.vercel.app/verify-email`. Must be HTTPS. |
+| `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` | yes* | Alternative to the JSON, as separate variables (`\\n` escapes are handled). |
+| `EMAIL_OTP_SECRET` | no | Explicit HMAC secret for hashing codes. If unset, a stable secret is derived from the server credentials above. Rotating it invalidates outstanding codes. |
 | `APP_ALLOWED_ORIGINS` | recommended | Comma-separated origins allowed to call the API (e.g. `https://seedwelhub.vercel.app,https://seedwelhub.com`). `https://localhost` is always allowed for the Android/Capacitor build. |
 
-\* Either form of the Admin credential is fine, but one of them is required.
+\* Either form of the Admin credential is fine, but one of them is required
+(both to send and to flip `emailVerified`).
 
-Optional public override: `VITE_VERIFICATION_API_URL` (only if the API lives on a
-different host from the SPA).
+Optional public override: `VITE_VERIFICATION_API_URL` (only if the send API
+lives on a different host from the SPA).
+
+`VERIFICATION_CONTINUE_URL` is no longer used by verification (it remains
+available for any future link-based flows; password reset uses Firebase's own
+sender and settings).
 
 ## Brevo setup
 
 1. **Authenticate the sending domain.** In Brevo add the domain you will send
    from and publish the DKIM/SPF records it shows you; keep a monitored DMARC
    policy. Verification mail from an unauthenticated domain lands in spam or is
-   rejected (`502` from this endpoint).
+   rejected (`502` from the send endpoint).
 2. **Create an API key** with transactional-email access only. Paste it into
    `BREVO_API_KEY` — never into `.env.example`, a commit, or a chat message.
-3. **Keep the action link intact.** Brevo can rewrite links for click tracking.
-   Check the source of a delivered message: if the Firebase action URL is wrapped
-   in a Brevo tracking domain, turn off link tracking for transactional mail in
-   your Brevo account. A rewritten or prefetched link consumes the single-use
-   code and the user is told the link has expired. This endpoint adds no tracking
-   pixel and no wrapper of its own.
+3. **Link tracking is harmless here but keep it off for transactional mail.**
+   The code is typed, not clicked; the mail contains no action link at all (the
+   only links are the public site and a support mailto).
 4. **Watch the free-tier quota** (300 emails/day on the free plan).
 
 ## Firebase setup (still required)
 
-1. **Authentication → Settings → Authorized domains** must include the origin of
-   `VERIFICATION_CONTINUE_URL` (e.g. `seedwelhub.vercel.app`, your custom domain,
-   and the preview/`localhost` hosts you test on). Otherwise Firebase rejects the
-   continue URL with `auth/unauthorized-continue-uri`.
-2. Enable **Email/Password** sign-in.
-3. Keep the Firebase templates configured as well — they are the fallback sender
-   and they still send password-reset mail. See `email-branding.md`.
+1. Enable **Email/Password** sign-in.
+2. Keep the Firebase templates configured — they still send password-reset
+   mail (Firebase links remain in use there). See `email-branding.md`.
+3. The verification flip uses the **Admin SDK** (`updateUser(uid, {
+   emailVerified: true })`), so the service-account credential above must have
+   Firebase Authentication edit rights (the default `firebase-admin` role does).
 
 ## How to verify it end to end
 
-1. Deploy with the variables set, register a test account.
-2. In DevTools → Network, `POST /api/send-verification` should return
-   `200 {"sent":true,"via":"brevo"}`.
-3. The message arrives from the authenticated domain, the hero logo loads, and
-   the button *and* the printed URL both redeem the code exactly once.
-4. Clicking the link lands on `/verify-email`, and the page's polling flips to
-   "verified".
-5. Click the link a second time — it must report expired/already used (that
-   proves Firebase, not Brevo, owns the code).
+1. Deploy with the variables set, register a test account. The verification
+   screen appears only **after** the registration form is submitted and the
+   account exists.
+2. In DevTools → Network, `POST /api/send-verification` returns
+   `200 {"sent":true,"via":"brevo","maskedEmail":"c•••••@…","expiresInSeconds":600,"cooldownSeconds":60}`.
+3. The message arrives from the authenticated domain with subject
+   **Your SeedwelHub Verification Code**, the code prominent, expiry + security
+   notice + support contact, and **no Firebase link** anywhere.
+4. Entering the correct code calls `POST /api/verify-code` → `200
+   {"ok":true,"emailVerified":true}`; the app reloads the user and the Firebase
+   console shows the account as verified.
+5. Re-submitting the same code reports it is no longer valid (single use);
+   wrong codes count attempts (5 max); "Resend Code" mints a new code and the
+   old one stops working.
 
-## Endpoint contract
+## Endpoint contracts
+
+### `POST /api/send-verification` (issue + send a code)
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| `200` | `{ sent: true, via: 'brevo' }` | Brevo accepted the message |
+| `200` | `{ sent: true, via: 'brevo', maskedEmail, expiresInSeconds, cooldownSeconds }` | Brevo accepted the message |
 | `401` | `{ error: 'unauthenticated' }` | Missing/invalid Firebase ID token |
 | `400` | `{ error: 'missing-email' }` | The account has no email |
 | `409` | `{ error: 'already-verified' }` | Nothing to send |
-| `429` | `{ error: 'rate-limited', retryIn }` | 60 s per-user cooldown, or Brevo throttled us |
-| `501` | `{ configured: false }` | Secrets missing — client falls back to Firebase |
-| `502` | `{ error: 'delivery-failed' }` | Brevo rejected/unreachable — client falls back to Firebase |
+| `429` | `{ error: 'cooldown' \| 'rate-limited', retryIn }` | 60 s resend cooldown, 5/15 min per account, per-IP throttle, or Brevo throttled us |
+| `501` | `{ configured: false }` | Secrets missing |
+| `502` | `{ error: 'delivery-failed' }` | Brevo rejected/unreachable |
 | `500` | `{ error: 'server-error' }` | Unexpected failure |
 
-The response never contains the action link, the recipient address, or any key.
-Server logs record only a status/code.
+### `POST /api/verify-code` `{ code }` (validate + mark verified)
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| `200` | `{ ok: true, emailVerified: true }` | Firebase Auth record flipped |
+| `401` | `{ error: 'unauthenticated' }` | Missing/invalid Firebase ID token |
+| `409` | `{ error: 'already-verified' }` | Idempotent success for duplicate submits |
+| `400` | `{ error: 'invalid-code-format' \| 'invalid-code' \| 'no-active-code' \| 'code-expired', attemptsLeft? }` | Bad submission |
+| `429` | `{ error: 'too-many-attempts' }` | 5 wrong attempts — request a new code |
+| `501` | `{ configured: false }` | Secrets missing |
+| `500` | `{ error: 'verification-not-completed' \| 'server-error' }` | Rare failure after consumption — resend a code |
+
+Neither response ever contains the code, the full recipient address, or any
+key. Server logs record only a status/code.
 
 ## Known limitations
 
-- The resend throttle is per serverless instance (60 s per user). It stops
-  double-clicks and retry loops, not a distributed attack; Firebase's own
-  per-address limits still apply.
-- Password-reset mail still goes through Firebase's sender. Moving it to Brevo is
-  the same pattern (`generatePasswordResetLink` + this endpoint shape) but is not
-  implemented here.
 - No delivery webhooks/delivery records yet: "sent" means *Brevo accepted* the
   message, not that it was delivered or opened.
-- Local `npm run dev` does not serve `/api`; the fallback path is what you get
-  there. Use `vercel dev` to exercise the endpoint locally.
+- Password-reset mail still goes through Firebase's sender (Firebase action
+  links remain in use for that flow only).
+- The per-IP throttle is per serverless instance; the durable limits (cooldown,
+  5/15 min) are enforced per account in Firestore.
+- Local `npm run dev` does not serve `/api`; use `vercel dev` to exercise the
+  endpoints locally (the screen will report that verification is not
+  configured otherwise).
+
+## Test coverage
+
+`npm run verify` runs `scripts/verify-otp.mjs` (generation, hashing, expiry,
+cooldown, rate limits, single-use + concurrency, account flip, template
+content, no-link guarantees, handler/screen/rules wiring) and the OTP sections
+of `scripts/verify-brevo.mjs`.

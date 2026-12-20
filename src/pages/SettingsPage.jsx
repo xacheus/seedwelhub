@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import ResponsiveTabs from '../components/ResponsiveTabs';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -8,7 +8,7 @@ import Button from '../components/Button';
 import { updateProfile } from '../services/userService';
 import { createNotification } from '../services/notificationService';
 import { NOTIFICATION_TYPES } from '../utils/constants';
-import { sendPasswordReset, isEmailVerified, sendVerificationEmail, logout } from '../firebase/auth';
+import { sendPasswordReset, isEmailVerified, logout } from '../firebase/auth';
 import { getLowDataMode, setLowDataMode } from '../utils/media';
 import { getFirebaseMessagingToken, requestNotificationPermission } from '../firebase/messaging';
 import {
@@ -51,6 +51,7 @@ export default function SettingsPage() {
   // /settings?tab=notifications (used by the notification centre) survive a
   // refresh and can be shared.
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const tabParam = searchParams.get('tab');
   const tab = TABS.some((t) => t.id === tabParam) ? tabParam : 'account';
   const setTab = (id) => setSearchParams(id === 'account' ? {} : { tab: id }, { replace: true });
@@ -150,13 +151,10 @@ export default function SettingsPage() {
     }
   };
 
-  const handleVerifyEmail = async () => {
-    try {
-      await sendVerificationEmail();
-      showToast('Verification email sent. Please check your inbox.', 'success');
-    } catch (err) {
-      showToast('Could not send verification email.', 'error');
-    }
+  const handleVerifyEmail = () => {
+    // The OTP screen issues the code (with its own cooldown + rate limits),
+    // shows masked destination, and validates the entry server-side.
+    navigate('/verify-email?autostart=1');
   };
 
   const handleEnablePush = async () => {
@@ -270,7 +268,7 @@ export default function SettingsPage() {
               {isEmailVerified() ? 'Verified' : 'Not verified'}
               {!isEmailVerified() && (
                 <button type="button" className="btn btn--outline btn--sm" onClick={handleVerifyEmail} style={{ marginLeft: 10 }}>
-                  Send verification
+                  Verify email
                 </button>
               )}
             </dd>

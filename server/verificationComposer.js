@@ -1,46 +1,39 @@
-// Composes the verification message and hands it to a delivery function.
-//
-// Kept free of Firebase/network imports so the whole "generate link → build
-// template → deliver" sequence can be exercised with fakes in the verification
-// suite. `verificationService.js` wires the real Admin SDK and Brevo into it.
+// Verification-OTP email orchestration: validates the code shape, builds the
+// branded template, and hands the mail to an injected sender (Brevo).
+// Pure and dependency-injected so scripts/verify-*.mjs can exercise the whole
+// generate -> build -> deliver chain with fakes.
 
-import { buildVerificationEmail } from './verificationTemplate.js';
+import { buildVerificationOtpEmail } from './verificationTemplate.js';
 
-export const VERIFICATION_EXPIRY_HOURS = 24;
+export const OTP_EXPIRY_MINUTES = 10;
 
 /**
- * @param {object} input
- * @param {string} input.email              Recipient address.
- * @param {string} [input.displayName]     Used for the greeting only.
- * @param {(email: string) => Promise<string>} input.generateLink
- *        Firebase-owned action link generator.
- * @param {(mail: object) => Promise<{ messageId?: string|null }>} input.sendEmail
- *        Delivery function (Brevo in production, a spy in tests).
- * @param {number} [input.expiresInHours]
- * @returns {Promise<{ sent: true, messageId: string|null }>}
+ * @param {object} params
+ * @param {string} params.email
+ * @param {string} [params.displayName]
+ * @param {string} params.code            six-digit OTP (never logged here)
+ * @param {number} [params.expiresInMinutes]
+ * @param {(mail: object) => Promise<object>} params.sendEmail
  */
-export async function composeAndSendVerification({
+export async function composeAndSendOtpEmail({
   email,
   displayName = '',
-  generateLink,
+  code,
+  expiresInMinutes = OTP_EXPIRY_MINUTES,
   sendEmail,
-  expiresInHours = VERIFICATION_EXPIRY_HOURS,
 }) {
-  if (typeof generateLink !== 'function' || typeof sendEmail !== 'function') {
-    throw new Error('generateLink and sendEmail are required.');
+  if (typeof sendEmail !== 'function') {
+    throw new Error('composeAndSendOtpEmail requires a sendEmail function.');
   }
-
-  // The link is generated first: if Firebase refuses (unknown user, disabled
-  // project) no email is sent and no provider quota is spent.
-  const link = await generateLink(email);
-
-  const mail = buildVerificationEmail({
+  const mail = buildVerificationOtpEmail({
     name: displayName,
     email,
-    link,
-    expiresInHours,
+    code,
+    expiresInMinutes,
   });
-
   const result = await sendEmail({ to: email, ...mail });
-  return { sent: true, messageId: result?.messageId ?? null };
+  return {
+    sent: true,
+    messageId: result?.messageId ?? null,
+  };
 }

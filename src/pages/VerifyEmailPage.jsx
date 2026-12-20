@@ -1,141 +1,307 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { sendVerificationEmail, isEmailVerified, getCurrentUser, friendlyAuthError, logout } from '../firebase/auth';
+import {
+  getCurrentUser,
+  logout,
+  requestVerificationOtp,
+  verifyVerificationOtp,
+} from '../firebase/auth';
+import { updateUser } from '../services/userService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { updateUser } from '../services/userService';
 
+const OTP_LENGTH = 6;
+
+function fallbackMask(email) {
+  const [local = '', domain = ''] = String(email || '').split('@');
+  if (!local || !domain) return '••••••';
+  return `${local.slice(0, 1)}${'•'.repeat(Math.max(3, Math.min(6, local.length - 1)))}@${domain}`;
+}
+
+/**
+ * Six-digit OTP verification screen.
+ *
+ * Codes are issued by api/send-verification.js and validated server-side by
+ * api/verify-code.js (which flips `emailVerified` on the Firebase Auth record).
+ * This screen never decides verification on its own, never shows browser
+ * alert pop-ups, and never opens an external browser or link.
+ */
 export default function VerifyEmailPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const redirectParam = searchParams.get('redirect');
-  const destination = redirectParam?.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/';
   const { showToast } = useToast();
-  const [status, setStatus] = useState(() => searchParams.get('emailSend') === 'failed' ? 'error' : 'idle'); // idle | sending | sent | error
-  const [message, setMessage] = useState(() => (
-    searchParams.get('emailSend') === 'failed'
-      ? 'Your account was created, but we could not send the verification email. Check your connection and try sending it again.'
-      : ''
-  ));
-  const [verified, setVerified] = useState(false);
+  const redirectTarget = searchParams.get('redirect') || '/dashboard';
 
-  const refreshStatus = async () => {
-    const current = getCurrentUser();
-    if (!current) {
-      setVerified(false);
-      return false;
-    }
-    await current.reload().catch(() => {});
-    const isVerified = isEmailVerified();
-    setVerified(isVerified);
-    if (isVerified && user) {
-      await updateUser(user.uid, { emailVerified: true }).catch(() => {});
-    }
-    return isVerified;
-  };
+  const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''));
+  const [verifying, setVerifying] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [message, setMessage] = useState(null); // { type: 'info'|'success'|'error', text }
+  const [masked, setMasked] = useState('');
+  const [done, setDone] = useState(false);
+  const inputsRef = useRef([]);
+  const autoSendRef = useRef(false);
 
+  const verified = done || Boolean(user?.emailVerified);
+
+  // Resend countdown.
   useEffect(() => {
-    refreshStatus();
-    const interval = setInterval(refreshStatus, 4000);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
-  const handleSend = async () => {
-    setStatus('sending');
-    setMessage('');
+  const sendCode = useCallback(async () => {
+    if (sending || cooldown > 0) return;
+    setSending(true);
+    setMessage({ type: 'info', text: 'Sending your verification code…' });
     try {
-      await sendVerificationEmail();
-      setStatus('sent');
-      setMessage('Verification email sent. Check your Inbox — and your Spam/Junk folder too.');
-    } catch (err) {
-      setStatus('error');
-      setMessage(friendlyAuthError(err));
+      const result = await requestVerificationOtp();
+      if (result.status === 'already-verified') {
+        setDone(true);
+        setMessage({ type: 'success', text: 'Your email address is already verified.' });
+        return;
+      }
+      if (result.maskedEmail) setMasked(result.maskedEmail);
+      setCooldown(result.cooldownSeconds || 60);
+      const target = result.maskedEmail || 'your email address';
+      setMessage({
+        type: 'success',
+        text: `We have sent a six-digit verification code to ${target}.`,
+      });
+    } catch (error) {
+      if (error.code === 'auth/too-many-requests') setCooldown(error.retryIn || 60);
+      setMessage({
+        type: 'error',
+        text: error.message || 'Could not send the code. Please try again.',
+      });
+    } finally {
+      setSending(false);
     }
-  };
+  }, [cooldown, sending]);
 
-  const handleRefresh = async () => {
-    const ok = await refreshStatus();
-    if (ok) {
-      setMessage('Your email is verified!');
-      showToast('Email verified successfully!', 'success');
-      setTimeout(() => navigate(destination), 1200);
+  // After registration the code is already on its way (sent by RegisterPage
+  // before navigating here). We only auto-send again when the previous attempt
+  // failed, or when the user arrives without a fresh send (e.g. from Settings).
+  useEffect(() => {
+    if (!user || verified || autoSendRef.current) return;
+    autoSendRef.current = true;
+    setMasked((value) => value || fallbackMask(user.email));
+    const failed = searchParams.get('emailSend') === 'failed';
+    const autostart = searchParams.get('autostart') === '1';
+    if (failed) {
+      setMessage({ type: 'info', text: 'We could not send the code automatically. Sending a new one…' });
+      sendCode();
+    } else if (autostart) {
+      sendCode();
     } else {
-      setMessage('Your email is not verified yet. Check your inbox and click the link.');
+      setMessage({
+        type: 'info',
+        text: 'We have sent a six-digit verification code to your email address. Enter the code below to verify your account.',
+      });
+    }
+  }, [user, verified, searchParams, sendCode]);
+
+  const setDigit = (index, value) => {
+    const digit = value.replace(/\D/g, '').slice(-1);
+    setDigits((prev) => {
+      const next = [...prev];
+      next[index] = digit;
+      return next;
+    });
+    if (digit && index < OTP_LENGTH - 1) {
+      inputsRef.current[index + 1]?.focus();
     }
   };
 
-  const handleContinueSignedOut = async () => {
-    await logout().catch(() => {});
+  const handleKeyDown = (index, event) => {
+    if (event.key === 'Backspace' && !digits[index] && index > 0) {
+      event.preventDefault();
+      setDigits((prev) => {
+        const next = [...prev];
+        next[index - 1] = '';
+        return next;
+      });
+      inputsRef.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowLeft' && index > 0) {
+      event.preventDefault();
+      inputsRef.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+      event.preventDefault();
+      inputsRef.current[index + 1]?.focus();
+    }
+  };
+
+  const handlePaste = (event) => {
+    const pasted = (event.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, OTP_LENGTH);
+    if (!pasted) return;
+    event.preventDefault();
+    setDigits((prev) => {
+      const next = [...prev];
+      for (let i = 0; i < OTP_LENGTH; i += 1) next[i] = pasted[i] || '';
+      return next;
+    });
+    inputsRef.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus();
+  };
+
+  const code = useMemo(() => digits.join(''), [digits]);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (code.length !== OTP_LENGTH) {
+      setMessage({ type: 'error', text: 'Enter the six-digit code from your email.' });
+      return;
+    }
+    setVerifying(true);
+    setMessage({ type: 'info', text: 'Verifying…' });
+    try {
+      await verifyVerificationOtp(code);
+      const current = getCurrentUser();
+      if (current) {
+        // Profile mirror (Firebase Auth is the source of truth and is already
+        // updated server-side; AuthContext re-syncs from it as well).
+        await updateUser(current.uid, { emailVerified: true }).catch(() => {});
+      }
+      setDone(true);
+      setMessage({ type: 'success', text: 'Your email has been verified!' });
+      showToast('Email verified successfully!', 'success');
+      setTimeout(() => navigate(redirectTarget, { replace: true }), 1600);
+    } catch (error) {
+      const attemptsLeft = Number.isFinite(error.attemptsLeft) ? ` ${error.attemptsLeft} attempt${error.attemptsLeft === 1 ? '' : 's'} left.` : '';
+      setMessage({
+        type: 'error',
+        text: `${error.message || 'Could not verify the code.'}${attemptsLeft}`,
+      });
+      setDigits(Array(OTP_LENGTH).fill(''));
+      inputsRef.current[0]?.focus();
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 
   if (!user) {
     return (
       <div className="auth-card">
-        <h1 className="auth-card__title">Verify your email</h1>
-        <p className="auth-card__subtitle">Please sign in to verify your email address.</p>
-        <Link to="/login" className="btn btn--primary btn--block">Go to Log In</Link>
+        <h1 className="auth-card__title">Verify your email address</h1>
+        <p className="auth-card__subtitle">
+          Sign in to request a verification code and confirm your email address.
+        </p>
+        <Link className="btn btn--primary btn--block" to="/login">
+          Go to Log In
+        </Link>
+      </div>
+    );
+  }
+
+  if (verified) {
+    return (
+      <div className="auth-card">
+        <h1 className="auth-card__title">Email verified</h1>
+        <p className="auth-card__subtitle">
+          Your email address has been verified. You can continue to Seedwel Hub.
+        </p>
+        <button
+          type="button"
+          className="btn btn--primary btn--block"
+          onClick={() => navigate(redirectTarget, { replace: true })}
+        >
+          Continue
+        </button>
       </div>
     );
   }
 
   return (
     <div className="auth-card">
-      <h1 className="auth-card__title">Check your email</h1>
+      <h1 className="auth-card__title">Verify your email address</h1>
       <p className="auth-card__subtitle">
-        We've sent a verification link to <strong>{user.email}</strong>. Please
-        check your <strong>Inbox</strong>. If you don't see it, check your{' '}
-        <strong>Spam/Junk</strong> folder as well.
+        We have sent a six-digit verification code to your email address. Enter the code
+        below to verify your account.
       </p>
 
-      {/* Deliverability is the real fix (SPF/DKIM/DMARC on a custom sending
-          domain — see README). Until that lands, telling people exactly where
-          to look prevents most "I never got the email" support requests. */}
-      <div className="verify-tips">
-        <p className="verify-tips__title">Can't find it?</p>
-        <ul className="verify-tips__list">
-          <li>Search your mailbox for <strong>Seedwel Hub</strong>.</li>
-          <li>Check the <strong>Spam</strong>, <strong>Junk</strong> or <strong>Promotions</strong> tab.</li>
-          <li>Mark it <strong>Not spam</strong> so future emails reach your inbox.</li>
-          <li>Wait a minute, then use <strong>Send Verification Email</strong> again.</li>
-        </ul>
+      {masked ? (
+        <p className="otp-destination">
+          Code sent to <strong>{masked}</strong>
+        </p>
+      ) : null}
+
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="otp-inputs" onPaste={handlePaste}>
+          {digits.map((digit, index) => (
+            <input
+              // eslint-disable-next-line react/no-array-index-key
+              key={index}
+              ref={(el) => { inputsRef.current[index] = el; }}
+              className="otp-input"
+              type="text"
+              inputMode="numeric"
+              autoComplete={index === 0 ? 'one-time-code' : 'off'}
+              pattern="[0-9]*"
+              maxLength={1}
+              aria-label={`Digit ${index + 1} of ${OTP_LENGTH}`}
+              value={digit}
+              disabled={verifying}
+              autoFocus={index === 0}
+              onChange={(event) => setDigit(index, event.target.value)}
+              onKeyDown={(event) => handleKeyDown(index, event)}
+            />
+          ))}
+        </div>
+
+        {message ? (
+          <p className={`otp-message otp-message--${message.type}`} role="status" aria-live="polite">
+            {message.text}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          className="btn btn--primary btn--block"
+          disabled={verifying || code.length !== OTP_LENGTH}
+          style={{ marginTop: 18 }}
+        >
+          {verifying ? 'Verifying…' : 'Verify Email'}
+        </button>
+      </form>
+
+      <div className="otp-meta">
+        <span>Didn’t get the code? Check your spam folder.</span>
+        <button
+          type="button"
+          className="btn btn--outline btn--sm"
+          onClick={sendCode}
+          disabled={sending || cooldown > 0}
+        >
+          {sending
+            ? 'Sending…'
+            : cooldown > 0
+              ? `Resend code in ${cooldown}s`
+              : 'Resend Code'}
+        </button>
       </div>
 
-      {verified ? (
-        <div className="form__msg form__msg--success">Your email is verified. You're all set!</div>
-      ) : (
-        <>
-          {status === 'sent' && <div className="form__msg form__msg--success">{message}</div>}
-          {status === 'error' && <div className="form__msg form__msg--error">{message}</div>}
-          {typeof message === 'string' && message && status !== 'sent' && status !== 'error' && (
-            <div className="form__msg form__msg--info">{message}</div>
-          )}
-        </>
-      )}
+      {searchParams.get('optional') === '1' ? (
+        <div className="auth-card__alt">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => navigate(redirectTarget, { replace: true })}
+          >
+            Continue to Seedwel Hub without verifying
+          </button>
+        </div>
+      ) : null}
 
-      <div className="stack mt-24">
-        {verified ? (
-          <Link to={destination} className="btn btn--primary btn--block">Continue to Seedwel Hub</Link>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn btn--primary btn--block"
-              onClick={handleSend}
-              disabled={status === 'sending'}
-            >
-              {status === 'sending' ? 'Sending…' : 'Send Verification Email'}
-            </button>
-            <button type="button" className="btn btn--secondary btn--block" onClick={handleRefresh}>
-              Check / Refresh Status
-            </button>
-            <button type="button" className="btn btn--ghost btn--block" onClick={handleContinueSignedOut}>
-              Sign In with Different Account
-            </button>
-          </>
-        )}
+      <div className="auth-card__alt">
+        <button type="button" className="btn btn--ghost btn--sm" onClick={handleLogout}>
+          Sign in with a different account
+        </button>
       </div>
     </div>
   );

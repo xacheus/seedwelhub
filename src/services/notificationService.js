@@ -62,18 +62,6 @@ export function getUnreadNotificationsForUser(uid) {
   );
 }
 
-export async function createNotification({ recipientId, title, message, type = 'general', related = {} }) {
-  return createDoc(COL, {
-    recipientId,
-    title,
-    message,
-    type,
-    read: false,
-    related,
-    createdAt: serverTimestamp(),
-  });
-}
-
 export async function markNotificationRead(id) {
   return patchDoc(COL, id, { read: true });
 }

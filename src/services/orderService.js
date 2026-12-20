@@ -1,11 +1,12 @@
 import { createDoc, getById, patchDoc, queryOnce } from './_base';
-import { where } from '../firebase/firestore';
+import { where, serverTimestamp } from '../firebase/firestore';
 import { COLLECTIONS, ORDER_STATUS } from '../utils/constants';
 import { generateOrderNumber } from '../utils/ids';
 import { createNotification } from './notificationService';
 import { formatCurrency } from '../utils/format';
 import { DEFAULT_CURRENCY, currencyCode } from '../utils/constants';
 import { apiFetch, canFallback } from './_api';
+import { recordAuditLog } from './adminService';
 
 const COL = COLLECTIONS.ORDERS;
 const ITEMS = COLLECTIONS.ORDER_ITEMS;
@@ -185,6 +186,151 @@ export async function updateOrderStatus(id, status) {
 export async function updateOrderPaymentStatus(id, paymentStatus) {
   return patchDoc(COL, id, { paymentStatus });
 }
+
+// ---------------------------------------------------------------------------
+// Fulfilment lifecycle — dispatch, delivery confirmation, completion, issues.
+//
+// Each transition writes only the fields Firestore rules allow for that actor
+// (seller: tracking/courier/instructions + fulfilment statuses; buyer:
+// Delivered/Completed + issue reports) and notifies the other party through
+// the trusted notification hub.
+// ---------------------------------------------------------------------------
+
+/** Seller records dispatch details and moves the order to "Shipped". */
+export async function dispatchOrder(order, { trackingNumber = '', courierName = '', deliveryInstructions = '' } = {}, actorId = null) {
+  const update = {
+    status: ORDER_STATUS.SHIPPED,
+    dispatchedAt: serverTimestamp(),
+  };
+  if (String(trackingNumber).trim()) update.trackingNumber = String(trackingNumber).trim().slice(0, 120);
+  if (String(courierName).trim()) update.courierName = String(courierName).trim().slice(0, 120);
+  if (String(deliveryInstructions).trim()) update.deliveryInstructions = String(deliveryInstructions).trim().slice(0, 1000);
+  await patchDoc(COL, order.id, update);
+  await recordAuditLog({
+    actorId,
+    action: 'order.dispatched',
+    target: `orders/${order.id}`,
+    details: { orderNumber: order.orderNumber, courierName: update.courierName || '', trackingNumber: update.trackingNumber || '' },
+  }).catch(() => {});
+  if (order.buyerId) {
+    await createNotification({
+      recipientId: order.buyerId,
+      title: 'Order dispatched 🚚',
+      message: `Order ${order.orderNumber} has been dispatched${update.courierName ? ` with ${update.courierName}` : ''}${update.trackingNumber ? ` (tracking ${update.trackingNumber})` : ''}.`,
+      type: 'orders',
+      related: { orderId: order.id, orderNumber: order.orderNumber },
+    }).catch(() => {});
+  }
+  return { ...order, ...update };
+}
+
+/** Seller (or admin) moves the order through processing/ready/out-for-delivery. */
+export async function updateOrderFulfillment(order, status, actorId = null) {
+  await patchDoc(COL, order.id, { status });
+  await recordAuditLog({
+    actorId,
+    action: 'order.status',
+    target: `orders/${order.id}`,
+    details: { orderNumber: order.orderNumber, status },
+  }).catch(() => {});
+  if (order.buyerId) {
+    await createNotification({
+      recipientId: order.buyerId,
+      title: `Order update: ${status}`,
+      message: `Order ${order.orderNumber} is now ${status.toLowerCase()}.`,
+      type: 'orders',
+      related: { orderId: order.id, orderNumber: order.orderNumber },
+    }).catch(() => {});
+  }
+  return { ...order, status };
+}
+
+/** Buyer confirms the goods arrived → order becomes "Delivered". */
+export async function confirmDelivery(order, buyerId) {
+  await patchDoc(COL, order.id, {
+    status: ORDER_STATUS.DELIVERED,
+    deliveredAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await recordAuditLog({
+    actorId: buyerId,
+    action: 'order.delivery_confirmed',
+    target: `orders/${order.id}`,
+    details: { orderNumber: order.orderNumber },
+  }).catch(() => {});
+  const sellerId = order.ownerId;
+  if (sellerId && sellerId !== buyerId) {
+    await createNotification({
+      recipientId: sellerId,
+      title: 'Delivery confirmed ✅',
+      message: `The buyer confirmed delivery of order ${order.orderNumber}. You can mark it complete.`,
+      type: 'orders',
+      related: { orderId: order.id, orderNumber: order.orderNumber },
+    }).catch(() => {});
+  }
+  return { ...order, status: ORDER_STATUS.DELIVERED };
+}
+
+/** Either party marks a delivered order complete. */
+export async function completeOrder(order, actorId) {
+  await patchDoc(COL, order.id, {
+    status: ORDER_STATUS.COMPLETED,
+    completedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await recordAuditLog({
+    actorId,
+    action: 'order.completed',
+    target: `orders/${order.id}`,
+    details: { orderNumber: order.orderNumber },
+  }).catch(() => {});
+  const other = actorId === order.buyerId ? order.ownerId : order.buyerId;
+  if (other) {
+    await createNotification({
+      recipientId: other,
+      title: 'Order completed 🎉',
+      message: `Order ${order.orderNumber} has been marked complete.`,
+      type: 'orders',
+      related: { orderId: order.id, orderNumber: order.orderNumber },
+    }).catch(() => {});
+  }
+  return { ...order, status: ORDER_STATUS.COMPLETED };
+}
+
+/** Buyer reports a fulfilment problem without changing payment state. */
+export async function reportOrderIssue(order, { issue = 'other', note = '' }, buyerId) {
+  const safeIssue = String(issue).slice(0, 40);
+  await patchDoc(COL, order.id, {
+    issue: safeIssue,
+    issueNote: String(note || '').slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  });
+  await recordAuditLog({
+    actorId: buyerId,
+    action: 'order.issue_reported',
+    target: `orders/${order.id}`,
+    details: { orderNumber: order.orderNumber, issue: safeIssue },
+  }).catch(() => {});
+  const sellerId = order.ownerId;
+  if (sellerId && sellerId !== buyerId) {
+    await createNotification({
+      recipientId: sellerId,
+      title: 'Buyer reported a problem ⚠️',
+      message: `A problem was reported on order ${order.orderNumber}: ${ORDER_ISSUE_LABELS[safeIssue] || safeIssue}. Open the order to respond.`,
+      type: 'orders',
+      related: { orderId: order.id, orderNumber: order.orderNumber },
+    }).catch(() => {});
+  }
+  return { ...order, issue: safeIssue };
+}
+
+const ORDER_ISSUE_LABELS = {
+  not_arrived: 'Product has not arrived',
+  damaged: 'Product arrived damaged',
+  wrong_item: 'Wrong or incomplete product',
+  not_as_described: 'Not as described',
+  other: 'Something else',
+};
 
 export function getOrderItems(orderId) {
   return queryOnce(ITEMS, [where('orderId', '==', orderId)]);

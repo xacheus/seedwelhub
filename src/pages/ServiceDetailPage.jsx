@@ -7,9 +7,11 @@ import Button from '../components/Button';
 import CheckoutForm from '../components/CheckoutForm';
 import { NotFoundState, ErrorState, LoadingState } from '../components/PageState';
 import useDocument from '../hooks/useDocument';
+import useAsync from '../hooks/useAsync';
 import useStartConversation from '../hooks/useStartConversation';
 import { getService } from '../services/serviceService';
 import { placeOrder } from '../services/orderService';
+import { getAcceptedMethodSummary } from '../services/sellerPaymentService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { formatCurrency } from '../utils/format';
@@ -17,6 +19,10 @@ import { formatCurrency } from '../utils/format';
 export default function ServiceDetailPage() {
   const { id } = useParams();
   const { data: service, loading, error, notFound, retry } = useDocument(getService, id, []);
+  const acceptedMethods = useAsync(
+    () => (service?.businessId ? getAcceptedMethodSummary(service.businessId) : Promise.resolve([])),
+    [service?.businessId]
+  );
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
   const { user, profile } = useAuth();
@@ -154,6 +160,7 @@ export default function ServiceDetailPage() {
                 {checkoutOpen && (
                   <CheckoutForm
                     buyer={profile}
+                    acceptedMethods={acceptedMethods.data || []}
                     businessId={service.businessId}
                     summary={service.name}
                     total={rate ?? 0}

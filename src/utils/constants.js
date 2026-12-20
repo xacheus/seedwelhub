@@ -100,6 +100,7 @@ export const ORDER_STATUS = {
   SHIPPED: 'Shipped',
   OUT_FOR_DELIVERY: 'Out for Delivery',
   DELIVERED: 'Delivered',
+  COMPLETED: 'Completed',
 };
 
 export const ORDER_STATUS_FLOW = [
@@ -111,6 +112,24 @@ export const ORDER_STATUS_FLOW = [
   ORDER_STATUS.SHIPPED,
   ORDER_STATUS.OUT_FOR_DELIVERY,
   ORDER_STATUS.DELIVERED,
+  ORDER_STATUS.COMPLETED,
+];
+
+// Fulfilment stages a seller actively drives (dispatch bookkeeping).
+export const ORDER_FULFILLMENT_ACTIONS = {
+  PROCESSING: ORDER_STATUS.PROCESSING,
+  READY: ORDER_STATUS.READY,
+  SHIPPED: ORDER_STATUS.SHIPPED,
+  OUT_FOR_DELIVERY: ORDER_STATUS.OUT_FOR_DELIVERY,
+};
+
+// Buyer-reported fulfilment problems ("report a problem" on the order).
+export const ORDER_ISSUES = [
+  { id: 'not_arrived', label: 'Product has not arrived' },
+  { id: 'damaged', label: 'Product arrived damaged' },
+  { id: 'wrong_item', label: 'Wrong or incomplete product' },
+  { id: 'not_as_described', label: 'Not as described' },
+  { id: 'other', label: 'Something else' },
 ];
 
 export const PAYMENT_STATUS = {
@@ -238,6 +257,7 @@ export const LEGACY_INVOICE_STATUS_MAP = {
 export const PROOF_STATUS = {
   SUBMITTED: 'submitted',
   UNDER_REVIEW: 'under_review',
+  MORE_INFO: 'more_info',
   CONFIRMED: 'confirmed',
   REJECTED: 'rejected',
 };
@@ -245,6 +265,7 @@ export const PROOF_STATUS = {
 export const PROOF_STATUS_LABELS = {
   [PROOF_STATUS.SUBMITTED]: 'Awaiting review',
   [PROOF_STATUS.UNDER_REVIEW]: 'Under review',
+  [PROOF_STATUS.MORE_INFO]: 'More information requested',
   [PROOF_STATUS.CONFIRMED]: 'Confirmed',
   [PROOF_STATUS.REJECTED]: 'Rejected',
 };

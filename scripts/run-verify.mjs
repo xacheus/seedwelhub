@@ -32,6 +32,7 @@ const UNIT_SUITES = [
 // Suites that need the Firestore mock swapped in.
 const FLOW_SUITES = [
   '/scripts/verify-flows.mjs',
+  '/scripts/verify-order-lifecycle.mjs',
   '/scripts/verify-support.mjs',
   '/scripts/verify-messaging.mjs',
   '/scripts/verify-messaging-upgrade.mjs',

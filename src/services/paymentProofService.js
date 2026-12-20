@@ -61,7 +61,7 @@ export function getPendingProofsForBusiness(businessId) {
 }
 
 export async function getAllPendingProofs() {
-  const statuses = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW];
+  const statuses = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW, PROOF_STATUS.MORE_INFO];
   const groups = await Promise.all(statuses.map((status) =>
     queryOnce(COL, [where('status', '==', status)], { orderBy: ['createdAt', 'desc'] })
   ));
@@ -342,4 +342,40 @@ export async function markProofUnderReview(proof, reviewerId) {
     reviewedBy: reviewerId || null,
   });
   return { ...proof, status: PROOF_STATUS.UNDER_REVIEW };
+}
+
+/**
+ * Seller/admin need more evidence before deciding (unclear screenshot, missing
+ * reference, amount mismatch…). The proof stays open and the buyer is asked to
+ * resubmit with the extra information — the order remains awaiting payment.
+ */
+export async function requestMoreInfo(proof, { reviewerId, note = '' } = {}) {
+  await patchDoc(COL, proof.id, {
+    status: PROOF_STATUS.MORE_INFO,
+    reviewedBy: reviewerId || null,
+    reviewedAt: serverTimestamp(),
+    reviewNote: String(note || '').slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  });
+  if (proof.buyerId) {
+    await createNotification({
+      recipientId: proof.buyerId,
+      title: 'More information needed 📝',
+      message: `The seller needs more information about your payment proof for ${proof.orderNumber || proof.invoiceNumber || 'your order'}.${note ? ` Note: ${String(note).slice(0, 200)}` : ''} Please review and resubmit.`,
+      type: NOTIFICATION_TYPES.PAYMENTS,
+      related: {
+        paymentProofId: proof.id,
+        orderId: proof.orderId || null,
+        invoiceId: proof.invoiceId || null,
+        businessId: proof.businessId || null,
+      },
+    }).catch(() => {});
+  }
+  await recordAuditLog({
+    actorId: reviewerId,
+    action: 'payment_proof.more_info',
+    target: `paymentProofs/${proof.id}`,
+    details: { orderId: proof.orderId, note: String(note || '').slice(0, 200) },
+  }).catch(() => {});
+  return { ...proof, status: PROOF_STATUS.MORE_INFO };
 }

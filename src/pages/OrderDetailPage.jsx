@@ -9,16 +9,26 @@ import DownloadPdfButton from '../components/documents/DownloadPdfButton';
 import { NotFoundState, ErrorState, LoadingState } from '../components/PageState';
 import useDocument from '../hooks/useDocument';
 import useAsync from '../hooks/useAsync';
-import { getOrder } from '../services/orderService';
+import {
+  getOrder,
+  dispatchOrder,
+  updateOrderFulfillment,
+  confirmDelivery,
+  completeOrder,
+  reportOrderIssue,
+} from '../services/orderService';
 import { getBusiness } from '../services/businessService';
 import { getReceiptByOrder } from '../services/receiptService';
 import { getInvoiceByOrder } from '../services/invoiceService';
 import { getProofsByOrder } from '../services/paymentProofService';
 import { buildDocument } from '../documents/model';
 import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
 import {
   DOCUMENT_TYPES,
+  ORDER_STATUS,
   ORDER_STATUS_FLOW,
+  ORDER_ISSUES,
   PAYMENT_STATUS,
   PROOF_STATUS,
 } from '../utils/constants';
@@ -28,8 +38,13 @@ import OrderHelpPanel from '../components/orders/OrderHelpPanel';
 export default function OrderDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { showToast } = useToast();
   const { data: order, loading, error, notFound, retry } = useDocument(getOrder, id, []);
   const [payOpen, setPayOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dispatchForm, setDispatchForm] = useState({ courierName: '', trackingNumber: '', deliveryInstructions: '' });
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [issueForm, setIssueForm] = useState({ issue: 'not_arrived', note: '' });
 
   const business = useAsync(
     () => (order?.businessId ? getBusiness(order.businessId) : Promise.resolve(null)),
@@ -70,7 +85,7 @@ export default function OrderDetailPage() {
   const orderInvoice = invoices.data?.[0] || null;
   const proofList = proofs.data || [];
   const pendingProof = proofList.find((proof) =>
-    [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW].includes(proof.status)
+    [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW, PROOF_STATUS.MORE_INFO].includes(proof.status)
   );
 
   const orderDoc = buildDocument(DOCUMENT_TYPES.ORDER_CONFIRMATION, order, {
@@ -164,6 +179,251 @@ export default function OrderDetailPage() {
               </div>
             )}
           </div>
+
+          {/* Issue banner — a buyer-reported fulfilment problem. */}
+          {order.issue && (
+            <div className="panel panel--muted">
+              <p>
+                ⚠️ <strong>Problem reported:</strong>{' '}
+                {(ORDER_ISSUES.find((i) => i.id === order.issue) || {}).label || order.issue}.
+                {order.issueNote ? ` ${order.issueNote}` : ''}
+              </p>
+              <p className="text-muted">
+                Use the Buyer help panel below to discuss this with the other party or ask an
+                administrator to step in. Reporting a problem never reverses a payment by itself.
+              </p>
+            </div>
+          )}
+
+          {/* Dispatch & delivery information (recorded by the seller). */}
+          {(order.trackingNumber || order.courierName || order.deliveryInstructions || order.dispatchedAt) && (
+            <div className="panel">
+              <h2 className="panel__title">Delivery Information</h2>
+              <dl className="kv">
+                {order.courierName && (<><dt>Courier</dt><dd>{order.courierName}</dd></>)}
+                {order.trackingNumber && (<><dt>Tracking number</dt><dd><code>{order.trackingNumber}</code></dd></>)}
+                {order.dispatchedAt && (<><dt>Dispatched</dt><dd>{formatDate(order.dispatchedAt)}</dd></>)}
+                {order.deliveryInstructions && (<><dt>Instructions</dt><dd>{order.deliveryInstructions}</dd></>)}
+              </dl>
+            </div>
+          )}
+
+          {/* Seller fulfilment controls */}
+          {isSeller && (
+            <div className="panel">
+              <h2 className="panel__title">Fulfilment</h2>
+              <p className="text-muted mb-16">
+                Move the order along as you prepare and dispatch it. The buyer is notified at
+                every step.
+              </p>
+              <div className="flex gap-8 flex-wrap mb-16">
+                {[ORDER_STATUS.PROCESSING, ORDER_STATUS.READY, ORDER_STATUS.OUT_FOR_DELIVERY].map(
+                  (status) => (
+                    <Button
+                      key={status}
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || order.status === status}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await updateOrderFulfillment(order, status, user.uid);
+                          showToast(`Order marked ${status.toLowerCase()}.`, 'success');
+                          refreshAll();
+                        } catch (err) {
+                          showToast(err.message || 'Could not update the order.', 'error');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Mark {status}
+                    </Button>
+                  )
+                )}
+              </div>
+              <div className="form">
+                <div className="form__group">
+                  <label className="form__label" htmlFor="ship-courier">Courier / delivery company</label>
+                  <input
+                    id="ship-courier"
+                    className="form__input"
+                    value={dispatchForm.courierName}
+                    onChange={(e) => setDispatchForm((f) => ({ ...f, courierName: e.target.value }))}
+                    placeholder="e.g. Zanpost, Yango Delivery, own rider"
+                  />
+                </div>
+                <div className="form__group">
+                  <label className="form__label" htmlFor="ship-tracking">Tracking number (optional)</label>
+                  <input
+                    id="ship-tracking"
+                    className="form__input"
+                    value={dispatchForm.trackingNumber}
+                    onChange={(e) => setDispatchForm((f) => ({ ...f, trackingNumber: e.target.value }))}
+                    placeholder="Tracking or reference number"
+                  />
+                </div>
+                <div className="form__group">
+                  <label className="form__label" htmlFor="ship-notes">Delivery instructions (optional)</label>
+                  <textarea
+                    id="ship-notes"
+                    className="form__input"
+                    rows={2}
+                    value={dispatchForm.deliveryInstructions}
+                    onChange={(e) => setDispatchForm((f) => ({ ...f, deliveryInstructions: e.target.value }))}
+                    placeholder="Anything the buyer should know about the delivery"
+                  />
+                </div>
+                <div className="flex gap-8 flex-wrap">
+                  <Button
+                    variant="primary"
+                    loading={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await dispatchOrder(order, dispatchForm, user.uid);
+                        showToast('Order marked as dispatched. The buyer has been notified.', 'success');
+                        refreshAll();
+                      } catch (err) {
+                        showToast(err.message || 'Could not dispatch the order.', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    🚚 Mark as dispatched
+                  </Button>
+                  {order.status === ORDER_STATUS.DELIVERED && (
+                    <Button
+                      variant="outline"
+                      loading={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await completeOrder(order, user.uid);
+                          showToast('Order marked complete.', 'success');
+                          refreshAll();
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Mark complete
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Buyer delivery confirmation & problem reporting */}
+          {isBuyer && [ORDER_STATUS.READY, ORDER_STATUS.SHIPPED, ORDER_STATUS.OUT_FOR_DELIVERY].includes(order.status) && (
+            <div className="panel">
+              <h2 className="panel__title">Did you receive your order?</h2>
+              <p className="text-muted mb-16">
+                Confirming delivery tells the seller everything arrived. If something is wrong,
+                report a problem instead — you can still confirm later.
+              </p>
+              <div className="flex gap-8 flex-wrap">
+                <Button
+                  variant="primary"
+                  loading={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await confirmDelivery(order, user.uid);
+                      showToast('Delivery confirmed. Thank you!', 'success');
+                      refreshAll();
+                    } catch (err) {
+                      showToast(err.message || 'Could not confirm delivery.', 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  ✅ Confirm delivery received
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setIssueOpen((open) => !open)}
+                >
+                  Report a problem
+                </Button>
+              </div>
+              {issueOpen && (
+                <div className="form mt-16">
+                  <div className="form__group">
+                    <label className="form__label" htmlFor="issue-kind">What went wrong?</label>
+                    <select
+                      id="issue-kind"
+                      className="form__input"
+                      value={issueForm.issue}
+                      onChange={(e) => setIssueForm((f) => ({ ...f, issue: e.target.value }))}
+                    >
+                      {ORDER_ISSUES.map((option) => (
+                        <option key={option.id} value={option.id}>{option.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form__group">
+                    <label className="form__label" htmlFor="issue-note">Details (optional)</label>
+                    <textarea
+                      id="issue-note"
+                      className="form__input"
+                      rows={3}
+                      value={issueForm.note}
+                      onChange={(e) => setIssueForm((f) => ({ ...f, note: e.target.value }))}
+                      placeholder="Describe what happened so the seller can respond"
+                    />
+                  </div>
+                  <Button
+                    variant="primary"
+                    loading={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await reportOrderIssue(order, issueForm, user.uid);
+                        showToast('Problem reported. The seller has been notified.', 'success');
+                        setIssueOpen(false);
+                        refreshAll();
+                      } catch (err) {
+                        showToast(err.message || 'Could not report the problem.', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Submit problem report
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {isBuyer && order.status === ORDER_STATUS.DELIVERED && (
+            <div className="panel">
+              <h2 className="panel__title">Order delivered 🎉</h2>
+              <p className="text-muted mb-16">
+                Everything arrived? Close the order so both sides know it is finished.
+              </p>
+              <Button
+                variant="primary"
+                loading={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await completeOrder(order, user.uid);
+                    showToast('Order marked complete.', 'success');
+                    refreshAll();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Mark order complete
+              </Button>
+            </div>
+          )}
 
           {/* Buyer payment flow */}
           {isBuyer && !paid && (

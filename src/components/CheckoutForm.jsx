@@ -16,6 +16,10 @@ export default function CheckoutForm({
   currency = 'UGX',
   submitting = false,
   submitLabel = 'Place Order',
+  // Payment methods this seller actually accepts (from getAcceptedMethodSummary).
+  // When empty/unavailable the generic list is shown so a seller without
+  // configured methods can still receive orders.
+  acceptedMethods = null,
   onSubmit,
   onCancel,
 }) {
@@ -82,9 +86,10 @@ export default function CheckoutForm({
             required
           >
             <option value="">Select payment method</option>
-            {PAYMENT_METHODS.map((method) => (
-              <option key={method.id} value={method.id}>{method.label}</option>
-            ))}
+            {(acceptedMethods && acceptedMethods.length ? acceptedMethods : PAYMENT_METHODS).map((method) => {
+              const id = method.type || method.id;
+              return <option key={id} value={id}>{method.label || id}</option>;
+            })}
           </select>
         </div>
       </div>

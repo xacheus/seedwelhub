@@ -11,7 +11,7 @@ import ChatComposer from './ChatComposer';
 import AttachmentPreview from './AttachmentPreview';
 import CameraModal from './CameraModal';
 import ForwardDialog from './ForwardDialog';
-import CallOverlay from './CallOverlay';
+import ShareCardPicker from './ShareCardPicker';
 import Lightbox from './Lightbox';
 import GroupPhotoEditor from './GroupPhotoEditor';
 import {
@@ -31,6 +31,8 @@ import {
   getConversation,
   getConversationsForUser,
   getMessages,
+  getOlderMessages,
+  watchMessages,
   markConversationRead,
   markMessagesDelivered,
   markMessagesRead,
@@ -102,7 +104,7 @@ import {
 // overlays inside this frame; the page body never scrolls.
 // ---------------------------------------------------------------------------
 
-const POLL_INTERVAL_MS = 6000;
+const POLL_INTERVAL_MS = 15000;
 const PRESENCE_INTERVAL_MS = 45000;
 
 let optimisticCounter = 0;
@@ -168,6 +170,9 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   const [listSettled, setListSettled] = useState(false);
   const [lightbox, setLightbox] = useState(null);
   const [call, setCall] = useState(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [forwardMessageState, setForwardMessageState] = useState(null);
   const [forwardTargets, setForwardTargets] = useState([]);
   const [forwardLoading, setForwardLoading] = useState(false);
@@ -208,12 +213,17 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       setMetaError(null);
       setMeta(metaDoc);
 
+      // The bounded real-time watcher is the primary feed; this poll is the
+      // safety net (reconnection, listener errors) and only pulls the newest
+      // window — never the full thread. Older history loads on demand via
+      // `loadOlder`.
       const [freshMessages, freshMembers] = await Promise.all([
-        mode === 'direct' ? getMessages(id, 200, viewerId) : getGroupMessages(id),
+        mode === 'direct' ? getMessages(id, 100, viewerId) : getGroupMessages(id),
         mode === 'group' ? getGroupMembers(id) : Promise.resolve([]),
       ]);
       setMembers(freshMembers);
       setMessages(freshMessages);
+      setHasOlder(freshMessages.length >= 100);
       setMessagesError(null);
 
       // Reconcile optimistic sends: drop pendings whose server copy arrived.
@@ -249,6 +259,53 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [poll]);
+
+  // ---------------------------------------------------------------------------
+  // Bounded real-time feed. The watcher delivers the newest messages as they
+  // happen (snapshot listener), replacing the previous 6-second full-thread
+  // poll. If the listener cannot start (offline, unsupported), `poll` keeps
+  // the thread working as a fallback.
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (!id || !viewerId || mode !== 'direct') return undefined;
+    const unsubscribe = watchMessages(
+      id,
+      { limit: 100, viewerId },
+      (fresh) => {
+        setMessages(fresh);
+        setHasOlder(fresh.length >= 100);
+        setMessagesError(null);
+        setMetaLoading(false);
+        setMessagesLoading(false);
+        const serverClientIds = new Set(fresh.map((m) => m.clientId).filter(Boolean));
+        setPendingMessages((prev) => prev.filter((p) => !serverClientIds.has(p.clientId)));
+        markMessagesDelivered(fresh, viewerId).catch(() => {});
+      },
+      () => {
+        // Listener failed — the bounded poll above keeps the thread working.
+      }
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, [id, viewerId, mode]);
+
+  // Pagination: load the messages before the oldest one currently on screen.
+  const loadOlder = useCallback(async () => {
+    if (!id || !viewerId || loadingOlder || !messages.length) return;
+    setLoadingOlder(true);
+    try {
+      const older = await getOlderMessages(id, messages[0], 50, viewerId);
+      setHasOlder(older.length >= 50);
+      if (older.length) {
+        setMessages((prev) => [...older, ...prev]);
+      }
+    } catch (err) {
+      showToast(friendlyError(err) || 'Could not load earlier messages.', 'error');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [id, viewerId, loadingOlder, messages, showToast]);
 
   // Presence heartbeat — "online" on the other side is a fresh timestamp.
   useEffect(() => {
@@ -446,6 +503,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       mediaUrl: payload.mediaUrl || '',
       mediaName: payload.mediaName || '',
       location: payload.location || null,
+      context: payload.context || null,
       replyTo: payload.replyTo || null,
       replyPreview: payload.replyPreview || '',
       forwarded: Boolean(payload.forwarded),
@@ -1371,7 +1429,9 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         onOpenMenuDrawer={openDrawer}
         onOpenInfo={() => setPanel('info')}
         onToggleMute={toggleMute}
-        onStartCall={(video) => setCall({ video, name: title, photo: avatarSrc })}
+        onStartCall={() =>
+          showToast('Voice and video calls are not available yet — this release keeps calls disabled rather than pretending they connect.', 'info')
+        }
         onUnpin={() => latestPinned && handlePin(latestPinned, false)}
         onJumpToMessage={jumpToMessage}
       />
@@ -1409,6 +1469,19 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
           <p>You are viewing this group as a guest.</p>
           <button type="button" className="btn btn--primary btn--sm" onClick={handleJoinGroup} disabled={busy}>
             {busy ? <Spinner size="sm" /> : 'Join group'}
+          </button>
+        </div>
+      )}
+
+      {hasOlder && (
+        <div className="chat-load-older">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={loadOlder}
+            disabled={loadingOlder}
+          >
+            {loadingOlder ? 'Loading…' : '↑ Load earlier messages'}
           </button>
         </div>
       )}
@@ -1478,6 +1551,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         onSendVoice={sendVoice}
         onAttachFile={(file, kind) => setAttachment({ kind, file })}
         onShareLocation={() => setAttachment({ kind: 'location' })}
+        onShareCard={() => setShareOpen(true)}
         onOpenCamera={() => setCameraOpen(true)}
         onCancelReply={() => setReplyTo(null)}
         onCancelEdit={() => setEditing(null)}
@@ -1557,7 +1631,22 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         />
       )}
       <Lightbox src={lightbox?.src} caption={lightbox?.caption} onClose={() => setLightbox(null)} />
-      <CallOverlay call={call} onClose={() => setCall(null)} />
+      <ShareCardPicker
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        viewerId={viewerId}
+        otherId={direct ? (otherIds[0] || null) : null}
+        threadContext={context}
+        onPick={(card) =>
+          doSend({
+            senderId: viewerId,
+            senderName: myName,
+            type: MESSAGE_TYPES.CONTEXT,
+            text: '',
+            context: card,
+          })
+        }
+      />
 
       <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={direct ? 'Conversations' : 'My groups'} side="left">
         <div className="chat-drawer">

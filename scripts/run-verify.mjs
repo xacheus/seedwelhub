@@ -34,6 +34,7 @@ const UNIT_SUITES = [
 const FLOW_SUITES = [
   '/scripts/verify-flows.mjs',
   '/scripts/verify-order-lifecycle.mjs',
+  '/scripts/verify-chat-cards.mjs',
   '/scripts/verify-support.mjs',
   '/scripts/verify-messaging.mjs',
   '/scripts/verify-messaging-upgrade.mjs',

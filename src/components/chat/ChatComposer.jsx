@@ -21,6 +21,7 @@ const ATTACH_ITEMS = [
   { id: 'camera', icon: '📷', label: 'Camera' },
   { id: 'file', icon: '📄', label: 'Document' },
   { id: 'location', icon: '📍', label: 'Location' },
+  { id: 'share', icon: '🧾', label: 'Order / product / quotation' },
 ];
 
 export default function ChatComposer({
@@ -37,6 +38,7 @@ export default function ChatComposer({
   onSendVoice,
   onAttachFile,
   onShareLocation,
+  onShareCard,
   onOpenCamera,
   onCancelReply,
   onCancelEdit,
@@ -323,6 +325,7 @@ export default function ChatComposer({
                           setAttachOpen(false);
                           if (item.id === 'location') onShareLocation && onShareLocation();
                           else if (item.id === 'camera') onOpenCamera && onOpenCamera();
+                          else if (item.id === 'share') onShareCard && onShareCard();
                         }}
                       >
                         {item.id === 'image' && (
@@ -348,7 +351,7 @@ export default function ChatComposer({
                             />
                           </label>
                         )}
-                        {(item.id === 'location' || item.id === 'camera') && (
+                        {(item.id === 'location' || item.id === 'camera' || item.id === 'share') && (
                           <>
                             <span aria-hidden="true">{item.icon}</span> {item.label}
                           </>

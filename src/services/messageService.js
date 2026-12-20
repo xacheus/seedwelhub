@@ -2,8 +2,14 @@ import { createDoc, getById, patchDoc, queryOnce } from './_base';
 import {
   arrayRemove,
   arrayUnion,
+  collection,
+  db,
   deleteField,
   increment,
+  limit as firestoreLimit,
+  onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   where,
 } from '../firebase/firestore';
@@ -126,6 +132,103 @@ export async function getMessages(conversationId, count = 200, viewerId = null) 
     ? messages.filter((message) => !(message.deletedFor || []).includes(viewerId))
     : messages;
   return visible.slice(-count);
+}
+
+/**
+ * Bounded real-time feed: the newest `limit` messages of a conversation,
+ * delivered oldest-first (same order as `getMessages`).
+ *
+ * The query is server-bounded (conversationId ==, createdAt desc, limit N) so
+ * a thread with thousands of messages never re-downloads its whole history on
+ * every write — the previous behaviour fetched up to the full thread every
+ * poll tick. Requires the composite index declared in
+ * `firestore.indexes.json` (messages: conversationId ASC, createdAt DESC).
+ *
+ * @returns {Function} unsubscribe
+ */
+export function watchMessages(conversationId, { limit: max = 100, viewerId = null } = {}, onUpdate, onError = null) {
+  let unsubscribe = () => {};
+  try {
+    const bounded = query(
+      collection(db, MESSAGES),
+      where('conversationId', '==', conversationId),
+      orderBy('createdAt', 'desc'),
+      firestoreLimit(Math.max(1, Math.min(500, max)))
+    );
+    unsubscribe = onSnapshot(
+      bounded,
+      (snapshot) => {
+        const rows = (snapshot?.docs || []).map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+        // Oldest-first, same as getMessages.
+        rows.reverse();
+        const visible = viewerId
+          ? rows.filter((message) => !(message.deletedFor || []).includes(viewerId))
+          : rows;
+        onUpdate(visible);
+      },
+      (error) => (onError ? onError(error) : null)
+    );
+  } catch (error) {
+    if (onError) onError(error);
+  }
+  return unsubscribe;
+}
+
+/**
+ * Pagination for the thread view: the `count` messages immediately before
+ * `beforeMessage` (inclusive boundary is exclusive). Client-side slicing keeps
+ * this index-free and consistent with `getMessages`.
+ */
+export async function getOlderMessages(conversationId, beforeMessage, count = 50, viewerId = null) {
+  const all = await queryOnce(MESSAGES, [
+    where('conversationId', '==', conversationId),
+  ], { orderBy: ['createdAt', 'asc'] });
+  const visible = viewerId
+    ? all.filter((message) => !(message.deletedFor || []).includes(viewerId))
+    : all;
+  const anchorId = beforeMessage?.id;
+  const anchorIndex = anchorId ? visible.findIndex((m) => m.id === anchorId) : -1;
+  if (anchorIndex <= 0) return [];
+  return visible.slice(Math.max(0, anchorIndex - count), anchorIndex);
+}
+
+/** Does the thread hold messages older than the first one on screen? */
+export async function hasOlderMessages(conversationId, oldestMessage, viewerId = null) {
+  if (!oldestMessage) return false;
+  const older = await getOlderMessages(conversationId, oldestMessage, 1, viewerId);
+  return older.length > 0;
+}
+
+/**
+ * Share a marketplace context card in a conversation — a product listing, an
+ * order, or a quotation between the two parties. The card is a normal message
+ * (`type: 'context'`) carrying a small, sanitised snapshot so the other side
+ * sees what is being discussed without leaving the chat.
+ */
+export async function sendContextCard({
+  conversationId,
+  senderId,
+  context,
+  conversation = null,
+}) {
+  const safe = {
+    kind: ['product', 'order', 'quotation'].includes(context?.kind) ? context.kind : 'product',
+    id: String(context?.id || '').slice(0, 120),
+    name: String(context?.name || '').slice(0, 160),
+    price: Number(context?.price) || 0,
+    currency: String(context?.currency || 'ZMW').slice(0, 8),
+    image: String(context?.image || '').slice(0, 500),
+    status: String(context?.status || '').slice(0, 40),
+    detail: String(context?.detail || '').slice(0, 160),
+  };
+  return sendMessage({
+    conversationId,
+    senderId,
+    type: 'context',
+    text: '',
+    context: safe,
+    conversation,
+  });
 }
 
 export async function sendMessage({

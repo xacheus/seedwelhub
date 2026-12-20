@@ -5,6 +5,8 @@ import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMe
 import {
   MESSAGE_TYPES,
   QUICK_REACTIONS,
+  contextHref,
+  contextLabel,
   deliveryStatus,
   formatBytes,
   formatDuration,
@@ -35,6 +37,42 @@ function Tick({ status, title }) {
   if (status === 'read') return <span className="chat-ticks chat-ticks--read" title={title || 'Read'}>✓✓</span>;
   if (status === 'delivered') return <span className="chat-ticks" title={title || 'Delivered'}>✓✓</span>;
   return <span className="chat-ticks chat-ticks--sent" title={title || 'Sent'}>✓</span>;
+}
+
+function ContextCard({ context, own }) {
+  const href = contextHref(context);
+  const amount =
+    Number(context.price) > 0
+      ? `${context.currency || ''} ${Number(context.price).toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+        })}`.trim()
+      : '';
+  const body = (
+    <>
+      <div className="chat-card__top">
+        <span className={`chat-card__kind chat-card__kind--${context.kind}`}>{contextLabel(context)}</span>
+        {context.status && <span className="chat-card__status">{context.status}</span>}
+      </div>
+      <strong className="chat-card__name">{context.name || context.id}</strong>
+      {(amount || context.detail) && (
+        <div className="chat-card__meta">
+          {amount && <span>{amount}</span>}
+          {context.detail && <span>{context.detail}</span>}
+        </div>
+      )}
+    </>
+  );
+  return href ? (
+    <a
+      className={`chat-card${own ? ' chat-card--own' : ''}`}
+      href={href}
+      aria-label={`${contextLabel(context)}: ${context.name || context.id}`}
+    >
+      {body}
+    </a>
+  ) : (
+    <div className={`chat-card${own ? ' chat-card--own' : ''}`}>{body}</div>
+  );
 }
 
 function VoicePlayer({ message, own }) {
@@ -201,7 +239,8 @@ export default function MessageBubble({
     message.type === MESSAGE_TYPES.VIDEO ||
     message.type === MESSAGE_TYPES.VOICE ||
     message.type === MESSAGE_TYPES.LOCATION ||
-    message.type === MESSAGE_TYPES.FILE;
+    message.type === MESSAGE_TYPES.FILE ||
+    message.type === MESSAGE_TYPES.CONTEXT;
   const quotedName = replyToMessage
     ? replyToMessage.senderId === viewerId
       ? 'You'
@@ -337,6 +376,10 @@ export default function MessageBubble({
                   </span>
                   <span className="chat-file__download" aria-hidden="true">⬇</span>
                 </a>
+              )}
+
+              {message.type === MESSAGE_TYPES.CONTEXT && message.context && (
+                <ContextCard context={message.context} own={ownMessage} />
               )}
 
               {message.text && message.type !== MESSAGE_TYPES.STICKER && (

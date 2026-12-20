@@ -1,5 +1,5 @@
 import { createDoc, getById, patchDoc, queryOnce } from './_base';
-import { where, serverTimestamp } from '../firebase/firestore';
+import { where, serverTimestamp, runTransaction, doc, db } from '../firebase/firestore';
 import { COLLECTIONS, ORDER_STATUS } from '../utils/constants';
 import { generateOrderNumber } from '../utils/ids';
 import { createNotification } from './notificationService';
@@ -135,6 +135,28 @@ export async function placeOrderLocal({
   const subtotal = calculateTotal(normalizedItems);
   const total = subtotal + delivery;
   const orderCurrency = currencyCode(currency) || DEFAULT_CURRENCY;
+
+  // Stock is decremented before the order exists (same invariant as the
+  // server's transactional checkout) so the local fallback path can never
+  // oversell either. Products without a `stock` field are not stock-tracked.
+  for (const item of normalizedItems) {
+    if (!item.productId || item.type === 'service') continue;
+    // eslint-disable-next-line no-await-in-loop
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, COLLECTIONS.PRODUCTS, item.productId);
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (!data || data.stock == null) return;
+      const next = Number(data.stock) - item.quantity;
+      if (next < 0) {
+        const error = new Error(`Not enough stock for ${item.name || 'this item'} — only ${data.stock} left.`);
+        error.code = 'out-of-stock';
+        throw error;
+      }
+      tx.update(ref, { stock: next });
+    });
+  }
 
   const order = await createOrder({
     ...extra,

@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, saveDoc, queryOnce, col } from './_base';
+import { createDoc, getById, patchDoc, saveDoc, queryOnce, col, windowedSearch } from './_base';
 import { where, orderBy, limit } from '../firebase/firestore';
 import { COLLECTIONS } from '../utils/constants';
 import { serverTimestamp } from '../firebase/firestore';
@@ -71,15 +71,28 @@ export function getAllBusinesses(count = 60) {
   return queryOnce(COL, [], { orderBy: ['createdAt', 'desc'], limit: count });
 }
 
-export function searchBusinesses(term) {
-  return queryOnce(COL, [], { orderBy: ['createdAt', 'desc'] }).then((all) =>
-    term
-      ? all.filter(
-          (b) =>
-            b.name.toLowerCase().includes(term.toLowerCase()) ||
-            (b.category || '').toLowerCase().includes(term.toLowerCase()) ||
-            (b.city || '').toLowerCase().includes(term.toLowerCase())
-        )
-      : all
-  );
+const matchesTerm = (item, term) =>
+  (item.name || '').toLowerCase().includes(String(term || '').toLowerCase()) ||
+  (item.category || '').toLowerCase().includes(String(term || '').toLowerCase()) ||
+  (item.city || '').toLowerCase().includes(String(term || '').toLowerCase());
+
+/**
+ * One page of business search results (windowed + paginated — see
+ * `_base.windowedSearch` for the pattern and rationale).
+ */
+export function searchBusinessesPage(term, opts = {}) {
+  return windowedSearch(COL, (doc) => !term || matchesTerm(doc, term), opts);
+}
+
+export async function searchBusinesses(term, { maxScan = 300 } = {}) {
+  const all = [];
+  let cursor = null;
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await searchBusinessesPage(term, { cursor, pageSize: 50, maxScan });
+    all.push(...page.items);
+    if (page.done || page.items.length === 0) break;
+    cursor = page.nextCursor;
+  }
+  return all;
 }

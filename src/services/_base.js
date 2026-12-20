@@ -238,3 +238,54 @@ export async function pageQuery(name, constraints = [], options = {}) {
     done: next >= sorted.length,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Windowed search pagination.
+//
+// Firestore has no full-text index. `windowedSearch` walks a collection in
+// bounded windows ordered by `createdAt` (a real Firestore index) and applies
+// the caller's `matches` predicate to each document. Cursors are `createdAt`
+// field values (`startAfter` accepts them for an `orderBy('createdAt')`
+// query), so a page stops mid-window without losing matches — the next call
+// resumes exactly after the last returned document. Unlike a "latest N docs"
+// scan, older documents stay reachable, and every request reads at most
+// `maxScan` documents.
+// ---------------------------------------------------------------------------
+export async function windowedSearch(name, matches, { cursor = null, pageSize = 12, maxScan = 300, order = ['createdAt', 'desc'] } = {}) {
+  const items = [];
+  let scanned = 0;
+  let exhausted = false;
+  let lastCursor = cursor;
+  while (items.length < pageSize && scanned < maxScan && !exhausted) {
+    const clauses = [orderBy(order[0], order[1]), limit(50)];
+    if (lastCursor !== null && lastCursor !== undefined) clauses.push(startAfter(lastCursor));
+    // eslint-disable-next-line no-await-in-loop
+    const snap = await getDocs(query(col(name), ...clauses));
+    const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    scanned += docs.length;
+    exhausted = docs.length < 50;
+    let stoppedEarly = false;
+    for (const entry of docs) {
+      if (matches(entry)) {
+        items.push(entry);
+        lastCursor = entry[order[0]];
+        if (items.length >= pageSize) {
+          stoppedEarly = true;
+          break;
+        }
+      }
+    }
+    if (!stoppedEarly && docs.length) {
+      // Whole window consumed — resume after its last document. (When we
+      // stopped early the cursor already sits on the last returned match so
+      // nothing between it and the window end is lost.)
+      lastCursor = docs[docs.length - 1][order[0]];
+    }
+  }
+  return {
+    items,
+    nextCursor: scanned ? lastCursor : cursor,
+    done: exhausted && items.length < pageSize,
+    scanned,
+  };
+}

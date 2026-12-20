@@ -35,6 +35,7 @@ const FLOW_SUITES = [
   '/scripts/verify-flows.mjs',
   '/scripts/verify-order-lifecycle.mjs',
   '/scripts/verify-inventory-reviews.mjs',
+  '/scripts/verify-admin.mjs',
   '/scripts/verify-chat-cards.mjs',
   '/scripts/verify-support.mjs',
   '/scripts/verify-messaging.mjs',

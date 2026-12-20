@@ -89,6 +89,8 @@ export const COLLECTIONS = {
   SUPPORT_TICKETS: 'supportTickets',
   PROMOTIONS: 'promotions',
   PROMO_BANNERS: 'promoBanners',
+  PAYMENT_CHANNELS: 'paymentChannels',
+  PAYMENT_CHANNEL_ACCOUNTS: 'paymentChannelAccounts',
 };
 
 export const ORDER_STATUS = {
@@ -358,6 +360,29 @@ export const NOTIFICATION_TYPES = {
   BUSINESS: 'business',
   SECURITY: 'security',
   GENERAL: 'general',
+};
+
+// ---------------------------------------------------------------------------
+// Reports & investigations — the admin control centre tracks every report
+// through this lifecycle. Evidence submitted with a report is preserved
+// untouched for lawful escalation; only status/notes change as the case moves.
+// ---------------------------------------------------------------------------
+export const REPORT_STATUSES = [
+  'Submitted',
+  'Under Review',
+  'Awaiting Evidence',
+  'Action Taken',
+  'Escalated',
+  'Closed',
+];
+
+export const REPORT_STATUS_LABELS = {
+  Submitted: 'Submitted',
+  'Under Review': 'Under Review',
+  'Awaiting Evidence': 'Awaiting Evidence',
+  'Action Taken': 'Action Taken',
+  Escalated: 'Escalated',
+  Closed: 'Closed',
 };
 
 export const BUSINESS_CATEGORIES = [

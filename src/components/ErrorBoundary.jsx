@@ -34,13 +34,18 @@ export default class ErrorBoundary extends Component {
     // reload after a new deployment already fetches fresh assets. A single
     // automatic reload is safe and resolves the white screen without
     // trapping the user in a loop (guarded by a session flag).
-    if (
-      isChunkLoadError(error) &&
-      typeof window !== 'undefined' &&
-      !sessionStorage.getItem('seedwel.chunkReloaded')
-    ) {
-      sessionStorage.setItem('seedwel.chunkReloaded', '1');
-      window.location.reload();
+    if (isChunkLoadError(error) && typeof window !== 'undefined') {
+      // Storage can be disabled (private browsing, embedded webviews, quota or
+      // security policy). Never let recovery logic throw while React is already
+      // handling a render error, or the boundary itself can disappear.
+      let alreadyReloaded = false;
+      try {
+        alreadyReloaded = window.sessionStorage.getItem('seedwel.chunkReloaded') === '1';
+        if (!alreadyReloaded) window.sessionStorage.setItem('seedwel.chunkReloaded', '1');
+      } catch {
+        // Fall through to the visible reload action when storage is unavailable.
+      }
+      if (!alreadyReloaded) window.location.reload();
     }
   }
 

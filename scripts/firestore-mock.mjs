@@ -106,6 +106,31 @@ export async function getDocs(refOrQuery) {
     });
   }
 
+  // Pagination cursor: keep only rows strictly after the cursor.
+  // Two shapes are supported, matching the real SDK: a document snapshot
+  // (startAfter(snapshot)) or a field value for the first orderBy field
+  // (startAfter(value)).
+  const after = clauses.find((c) => c.__c === 'startAfter');
+  if (after && after.cursor !== null && after.cursor !== undefined) {
+    const cursor = after.cursor;
+    const isSnapshot =
+      typeof cursor === 'object' && 'id' in cursor && ('data' in cursor || cursor.ref);
+    if (isSnapshot) {
+      const idx = rows.findIndex((row) => row.id === cursor.id);
+      if (idx >= 0) rows = rows.slice(idx + 1);
+    } else {
+      const sort = clauses.find((c) => c.__c === 'orderBy');
+      const field = sort?.field ?? 'createdAt';
+      const dir = sort?.dir ?? 'desc';
+      const val = (row) => {
+        const v = getField(row.data, field);
+        return v?.toMillis ? v.toMillis() : v;
+      };
+      const cv = cursor?.toMillis ? cursor.toMillis() : cursor;
+      rows = rows.filter((row) => (dir === 'desc' ? val(row) < cv : val(row) > cv));
+    }
+  }
+
   const lim = clauses.find((c) => c.__c === 'limit');
   if (lim) rows = rows.slice(0, lim.n);
 

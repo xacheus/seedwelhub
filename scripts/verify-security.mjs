@@ -114,7 +114,10 @@ const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'ut
 console.log('\nFIRESTORE ORDER PAYMENT REVIEW RULES');
 await check('buyers can only mark an order payment submitted when a matching proof exists', () => {
   assert.match(rules, /function buyerSubmitsOrderProof\(orderId\)[\s\S]*?get\(proofPath\)\.data\.orderId == orderId[\s\S]*?get\(proofPath\)\.data\.status == 'submitted'/);
-  assert.match(rules, /request\.auth\.uid == resource\.data\.buyerId[\s\S]*?buyerSubmitsOrderProof\(orderId\)/);
+  // The buyer branch of order updates is gated on the proof helper (or the
+  // bounded delivery/issue actions) — never on the buyer id alone.
+  assert.match(rules, /function buyerOrderUpdate\(orderId\)[\s\S]*?buyerSubmitsOrderProof\(orderId\) \|\| confirmDelivery \|\| reportIssue/);
+  assert.match(rules, /request\.auth\.uid == resource\.data\.buyerId\s*&& buyerOrderUpdate\(orderId\)/);
 });
 await check('seller/admin order payment status requires matching reviewed proof', () => {
   assert.match(rules, /function orderProofHasStatus\(orderId, proofId, expectedStatus\)[\s\S]*?getAfter\(proofPath\)\.data\.status == expectedStatus/);
@@ -122,7 +125,7 @@ await check('seller/admin order payment status requires matching reviewed proof'
   assert.doesNotMatch(rules, /match \/orders\/\{orderId\} \{[\s\S]*?allow update: if isAdmin\(\)\s*\|\|\s*\(signedIn\(\) && request\.auth\.uid == resource\.data\.buyerId\)/);
 });
 await check('reviewers can only make a bounded payment-proof status decision', () => {
-  assert.match(rules, /function reviewerProofUpdate\(\)[\s\S]*?changed\.hasOnly\(\['status', 'reviewedBy', 'reviewedAt', 'reviewNote', 'updatedAt'\]\)[\s\S]*?request\.resource\.data\.status in \['under_review', 'confirmed', 'rejected'\]/);
+  assert.match(rules, /function reviewerProofUpdate\(\)[\s\S]*?changed\.hasOnly\(\['status', 'reviewedBy', 'reviewedAt', 'reviewNote', 'updatedAt'\]\)[\s\S]*?request\.resource\.data\.status in \['under_review', 'confirmed', 'rejected', 'more_info'\]/);
 });
 console.log('\nFIRESTORE MESSAGE AND GROUP PRIVACY RULES');
 await check('message reads require a conversation/group participant or admin', () => {

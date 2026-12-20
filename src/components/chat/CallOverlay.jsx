@@ -4,11 +4,12 @@ import Avatar from '../Avatar';
 import { formatDuration } from '../../utils/chat';
 
 // ---------------------------------------------------------------------------
-// Voice / video call overlay.
+// Voice / video call overlay — UI scaffold ONLY.
 //
-// WebRTC signalling is not wired up yet, so the overlay behaves as an honest
-// UI scaffold: it shows the ringing state, an elapsed timer, and — for video
-// calls — the local camera preview when the browser grants it. Ending the call
+// WebRTC signalling is not wired up yet. This overlay is kept as the future
+// call surface and is deliberately honest: it never claims a call connected,
+// never runs a fake "connected" timer, and tells the user plainly that calls
+// are not available yet. The chat header no longer opens it; ending/closing
 // always cleans the camera stream up.
 // ---------------------------------------------------------------------------
 
@@ -23,12 +24,9 @@ export default function CallOverlay({ call, onClose }) {
 
   useEffect(() => {
     if (!call) return undefined;
-    const connectTimer = window.setTimeout(() => setConnected(true), 2500);
-    const tick = window.setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => {
-      window.clearTimeout(connectTimer);
-      window.clearInterval(tick);
-    };
+    // No timer pretends the call connects — WebRTC is not implemented.
+    setConnected(false);
+    return undefined;
   }, [call]);
 
   useEffect(() => {
@@ -86,7 +84,10 @@ export default function CallOverlay({ call, onClose }) {
               <span className="call-overlay__note"> — preview: signalling connects both sides in a future release</span>
             </>
           ) : (
-            'Calling…'
+            <>
+              Calls are not available yet
+              <span className="call-overlay__note"> — {video ? 'video' : 'voice'} calling will be enabled once real WebRTC connections are implemented.</span>
+            </>
           )}
         </p>
         <div className="call-overlay__actions">

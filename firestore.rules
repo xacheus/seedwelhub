@@ -37,6 +37,31 @@ service cloud.firestore {
       return signedIn() && userRole(request.auth.uid) == 'admin';
     }
 
+    // A signed-in account that has not been suspended or banned by an admin.
+    // `accountStatus` is absent on healthy/older accounts — absence means
+    // active. Suspended users are blocked at the data layer, not merely by
+    // hiding buttons.
+    function activeAccount() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      let status = exists(path) ? get(path).data.get('accountStatus', 'active') : 'active';
+      return signedIn() && (!(status in ['suspended', 'banned']) || isAdmin());
+    }
+
+    // Self-addressed notifications must still be well-formed so the
+    // notification collection cannot be used as a general dumping ground.
+    // Cross-user notifications are created server-side only (Admin SDK).
+    function notificationShapeValid() {
+      return request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.type is string
+        && request.resource.data.type.size() <= 40
+        && request.resource.data.read == false;
+    }
+
     // ---------- messaging helpers ----------
 
     // Is the caller a participant of this conversation?
@@ -308,11 +333,40 @@ service cloud.firestore {
         && get(proofPath).data.status == 'submitted';
     }
 
+    // A buyer may: attach a payment proof (above), confirm delivery of an order
+    // they received, or report a fulfilment problem. Nothing else on the order
+    // is buyer-writable — in particular payment fields can never change here.
+    function buyerOrderUpdate(orderId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let confirmDelivery = changed.hasOnly(['status', 'deliveredAt', 'completedAt', 'updatedAt'])
+        && request.resource.data.status in ['Delivered', 'Completed']
+        && request.resource.data.deliveredAt != null;
+      let reportIssue = changed.hasOnly(['issue', 'issueNote', 'updatedAt'])
+        && request.resource.data.issue is string
+        && request.resource.data.issue.size() <= 40
+        && request.resource.data.get('issueNote', '') is string
+        && request.resource.data.get('issueNote', '').size() <= 1000;
+      return buyerSubmitsOrderProof(orderId) || confirmDelivery || reportIssue;
+    }
+
     function sellerOrderUpdate(orderId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let proofId = request.resource.data.get('latestProofId', resource.data.get('latestProofId', ''));
-      return changed.hasOnly(['status', 'paymentStatus', 'latestProofId', 'updatedAt'])
-        && changed.hasAny(['status', 'paymentStatus'])
+      return changed.hasOnly([
+          'status', 'paymentStatus', 'latestProofId',
+          'trackingNumber', 'courierName', 'deliveryInstructions',
+          'dispatchedAt', 'deliveredAt', 'completedAt', 'updatedAt'
+        ])
+        && changed.hasAny(['status', 'paymentStatus', 'trackingNumber', 'courierName', 'deliveryInstructions', 'dispatchedAt'])
+        && (!changed.hasAny(['trackingNumber'])
+            || (request.resource.data.trackingNumber is string
+                && request.resource.data.trackingNumber.size() <= 120))
+        && (!changed.hasAny(['courierName'])
+            || (request.resource.data.courierName is string
+                && request.resource.data.courierName.size() <= 120))
+        && (!changed.hasAny(['deliveryInstructions'])
+            || (request.resource.data.deliveryInstructions is string
+                && request.resource.data.deliveryInstructions.size() <= 1000))
         && (!changed.hasAny(['latestProofId'])
             || (changed.hasAny(['paymentStatus'])
                 && orderProofHasStatus(orderId, proofId, request.resource.data.paymentStatus)))
@@ -330,8 +384,8 @@ service cloud.firestore {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewNote', 'updatedAt'])
         && changed.hasAny(['status'])
-        && resource.data.status in ['submitted', 'under_review']
-        && request.resource.data.status in ['under_review', 'confirmed', 'rejected']
+        && resource.data.status in ['submitted', 'under_review', 'more_info']
+        && request.resource.data.status in ['under_review', 'confirmed', 'rejected', 'more_info']
         && request.resource.data.reviewedBy == request.auth.uid;
     }
 
@@ -380,7 +434,7 @@ service cloud.firestore {
     // ---------- businesses ----------
     match /businesses/{businessId} {
       allow read: if true; // business profiles are public
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow create: if activeAccount() && request.resource.data.ownerId == request.auth.uid;
       allow update: if ownsBusiness(businessId) || isAdmin();
       allow delete: if isAdmin();
     }
@@ -396,9 +450,9 @@ service cloud.firestore {
     // ---------- products ----------
     match /products/{productId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if (signedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
-      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if activeAccount() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() || (activeAccount() && resource.data.ownerId == request.auth.uid);
+      allow delete: if isAdmin() || (activeAccount() && resource.data.ownerId == request.auth.uid);
     }
 
     // ---------- promotions ----------
@@ -412,7 +466,7 @@ service cloud.firestore {
     // from (originalPrice, type, value) client-side on read and re-clamped.
     match /promotions/{promotionId} {
       allow read: if true;
-      allow create: if signedIn()
+      allow create: if activeAccount()
         && request.resource.data.ownerId == request.auth.uid
         && ownsBusiness(request.resource.data.businessId)
         // A promotion must never be able to raise a price or "discount" to
@@ -442,7 +496,7 @@ service cloud.firestore {
     // ---------- promotional banners ----------
     match /promoBanners/{bannerId} {
       allow read: if true;
-      allow create: if signedIn()
+      allow create: if activeAccount()
         && request.resource.data.ownerId == request.auth.uid
         && ownsBusiness(request.resource.data.businessId)
         && request.resource.data.startAt != null
@@ -457,9 +511,9 @@ service cloud.firestore {
     // ---------- services ----------
     match /services/{serviceId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if (signedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
-      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if activeAccount() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() || (activeAccount() && resource.data.ownerId == request.auth.uid);
+      allow delete: if isAdmin() || (activeAccount() && resource.data.ownerId == request.auth.uid);
     }
 
     // ---------- categories ----------
@@ -474,10 +528,37 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == resource.data.buyerId)
         || (signedIn() && request.auth.uid == resource.data.ownerId)
         || (signedIn() && ownsBusiness(resource.data.businessId));
-      allow create: if signedIn() && request.resource.data.buyerId == request.auth.uid;
+      // Orders are normally created by the trusted server checkout
+      // (api/checkout.js, Admin SDK). The client-side path remains for local
+      // development and must at least be self-owned, structurally sound and
+      // self-consistent: total == subtotal + deliveryFee, an Order Placed /
+      // pending start, and — for single-item orders — a unit price no higher
+      // than the listing's current price (a forged discount is caught at
+      // seller payment verification; a forged markup is impossible).
+      allow create: if isAdmin()
+        || (activeAccount()
+            && request.resource.data.buyerId == request.auth.uid
+            && request.resource.data.orderNumber is string
+            && request.resource.data.orderNumber.size() > 0
+            && request.resource.data.orderNumber.size() <= 40
+            && request.resource.data.items is list
+            && request.resource.data.items.size() > 0
+            && request.resource.data.items.size() <= 50
+            && request.resource.data.subtotal is number
+            && request.resource.data.subtotal >= 0
+            && request.resource.data.deliveryFee is number
+            && request.resource.data.deliveryFee >= 0
+            && request.resource.data.total is number
+            && request.resource.data.total == request.resource.data.subtotal + request.resource.data.deliveryFee
+            && request.resource.data.status == 'Order Placed'
+            && request.resource.data.paymentStatus == 'pending'
+            && (!request.resource.data.items[0].keys().hasAny(['productId'])
+                || request.resource.data.items[0].productId is not string
+                || !exists(/databases/$(database)/documents/products/$(request.resource.data.items[0].productId))
+                || request.resource.data.items[0].price <= get(/databases/$(database)/documents/products/$(request.resource.data.items[0].productId)).data.price));
       allow update: if (signedIn()
             && request.auth.uid == resource.data.buyerId
-            && buyerSubmitsOrderProof(orderId))
+            && buyerOrderUpdate(orderId))
         || ((isAdmin() || (signedIn() && ownsBusiness(resource.data.businessId)))
             && sellerOrderUpdate(orderId));
       allow delete: if isAdmin();
@@ -489,7 +570,7 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == resource.data.buyerId)
         || (signedIn() && request.auth.uid == resource.data.ownerId)
         || (signedIn() && ownsBusiness(resource.data.businessId));
-      allow create: if signedIn() && request.resource.data.buyerId == request.auth.uid;
+      allow create: if activeAccount() && request.resource.data.buyerId == request.auth.uid;
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
@@ -498,20 +579,32 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow read: if isAdmin()
         || (signedIn() && (request.auth.uid == resource.data.buyerId || ownsBusiness(resource.data.businessId)));
-      allow create: if signedIn();
+      // A payment ledger row is a buyer's claim about money they sent. Buyers
+      // may only create rows for themselves with a positive amount; the row is
+      // worthless on its own — only a reviewed payment proof marks an order
+      // paid. Server checkout writes rows with the Admin SDK.
+      allow create: if isAdmin()
+        || (activeAccount()
+            && request.resource.data.buyerId == request.auth.uid
+            && request.resource.data.amount is number
+            && request.resource.data.amount > 0
+            && request.resource.data.status == 'pending');
       allow update: if isAdmin() || (signedIn() && ownsBusiness(resource.data.businessId));
       allow delete: if isAdmin();
     }
 
     // ---------- payment methods / proofs / disputes ----------
-    // Seller payment details are NOT public. Exposing account numbers on a
-    // public profile is exactly how buyers get redirected to a scammer's
-    // account, so reads are limited to the owning seller, admins, and any
-    // signed-in buyer who is actively transacting (the client only requests
-    // them from a verified order/invoice context - see sellerPaymentService).
+    // Seller payment details are NOT public. Exposing account numbers to any
+    // signed-in account is exactly how buyers get redirected to a scammer's
+    // account, so the full details are readable ONLY by the owning seller and
+    // admins (rules level). Buyers with an active transaction receive them via
+    // the trusted disclosure endpoint (api/payment-methods.js), which verifies
+    // the order/invoice relationship server-side before releasing anything.
     match /paymentMethods/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.ownerId == request.auth.uid)
+        || (signedIn() && ownsBusiness(resource.data.businessId));
+      allow create: if activeAccount() && request.resource.data.ownerId == request.auth.uid;
       allow update, delete: if isAdmin()
         || (signedIn() && resource.data.ownerId == request.auth.uid)
         || ownsBusiness(resource.data.businessId);
@@ -527,7 +620,11 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == resource.data.buyerId)
         || (signedIn() && request.auth.uid == resource.data.ownerId)
         || (signedIn() && ownsBusiness(resource.data.businessId));
-      allow create: if signedIn() && request.resource.data.buyerId == request.auth.uid;
+      allow create: if activeAccount()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
       allow update: if (isAdmin()
             || (signedIn() && request.auth.uid == resource.data.ownerId)
             || (signedIn() && ownsBusiness(resource.data.businessId))
@@ -573,7 +670,7 @@ service cloud.firestore {
     // ---------- conversations / messages (private) ----------
     match /conversations/{id} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid in resource.data.participantIds);
-      allow create: if signedIn()
+      allow create: if activeAccount()
         && request.auth.uid in request.resource.data.participantIds
         && request.resource.data.participantIds is list
         && request.resource.data.participantIds.size() == 2;
@@ -588,7 +685,7 @@ service cloud.firestore {
       // A signed-in account is not enough: every message read and write must
       // belong to one of the caller's direct conversations or groups.
       allow read: if isAdmin() || canAccessMessage(resource.data);
-      allow create: if signedIn()
+      allow create: if activeAccount()
         && request.resource.data.senderId == request.auth.uid
         && canAccessMessage(request.resource.data);
       // Senders may edit/delete their own messages; other participants may
@@ -608,7 +705,7 @@ service cloud.firestore {
     // ---------- groups / group members ----------
     match /groups/{id} {
       allow read: if resource.data.visibility == 'public' || isAdmin() || isGroupParticipant(id);
-      allow create: if signedIn()
+      allow create: if activeAccount()
         && request.resource.data.creatorId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid]
         && request.resource.data.adminIds == [request.auth.uid]
@@ -650,10 +747,14 @@ service cloud.firestore {
     // ---------- notifications ----------
     match /notifications/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.recipientId == request.auth.uid);
-      // The client-side app notifies the other party (order placed, message
-      // received, ...), so any signed-in user may create notifications; only
-      // the recipient can read or update them.
-      allow create: if isAdmin() || signedIn();
+      // Cross-user notifications are created server-side only (api/notify.js
+      // with relationship + rate-limit checks). A client may create
+      // notifications addressed to itself (e.g. local reminders) as long as
+      // they are well-formed — nobody can flood another user's bell.
+      allow create: if isAdmin()
+        || (signedIn()
+            && request.resource.data.recipientId == request.auth.uid
+            && notificationShapeValid());
       allow update: if isAdmin() || (signedIn() && resource.data.recipientId == request.auth.uid);
       // A user may clear their own notifications from the notification centre.
       allow delete: if isAdmin() || (signedIn() && resource.data.recipientId == request.auth.uid);
@@ -670,7 +771,7 @@ service cloud.firestore {
     // ---------- reviews / wishlists / follows ----------
     match /reviews/{id} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
+      allow create: if activeAccount() && request.resource.data.authorId == request.auth.uid;
       allow update: if isAdmin() || (signedIn() && resource.data.authorId == request.auth.uid);
       allow delete: if isAdmin();
     }
@@ -717,10 +818,27 @@ service cloud.firestore {
       allow create: if isAdmin();
       allow update, delete: if isAdmin();
     }
+    // ---------- reports / investigations ----------
+    // Reports are evidence records, not public accusations: only the reporter
+    // (for status visibility) and admins can read them. Only admins move a
+    // report through investigation statuses, assign reviewers, record internal
+    // notes or resolutions. A report is never proof of guilt.
     match /reports/{id} {
-      allow read: if isAdmin();
-      allow create: if signedIn();
-      allow update, delete: if isAdmin();
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow create: if activeAccount()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 500;
+      // Reporters may append further evidence to their own report; everything
+      // else (status, assignment, notes, resolution) is admin-only.
+      allow update: if isAdmin()
+        || (signedIn()
+            && resource.data.reporterId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['evidence', 'updatedAt'])
+            && request.resource.data.get('evidence', []) is list);
+      allow delete: if isAdmin();
     }
     match /subscriptions/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
@@ -816,6 +934,31 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn();
       allow update, delete: if isAdmin();
+    }
+
+    // ---------- platform payment channels (admin-managed) ----------
+    // Public metadata (name, type, currency, country, checkout instructions)
+    // is readable by signed-in users so the checkout can list the options.
+    // The private account numbers live in `paymentChannelAccounts`, which only
+    // admins can read at the rules level — verified buyers receive them via
+    // the trusted disclosure endpoint (api/payment-methods.js).
+    match /paymentChannels/{id} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /paymentChannelAccounts/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- server-side operational collections ----------
+    // Rate-limit counters and email delivery logs are written only by trusted
+    // server endpoints (Admin SDK bypasses rules); admins may inspect them.
+    match /rateLimits/{id} {
+      allow read: if isAdmin();
+    }
+    match /emailLog/{id} {
+      allow read: if isAdmin();
     }
   }
 }

@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, removeDoc, queryOnce, pageQuery } from './_base';
+import { createDoc, getById, patchDoc, removeDoc, queryOnce, windowedSearch } from './_base';
 import { where, orderBy, limit } from '../firebase/firestore';
 import { COLLECTIONS } from '../utils/constants';
 
@@ -21,9 +21,14 @@ export function getProductsByBusiness(businessId) {
 }
 
 export async function getFeaturedProducts(count = 8) {
-  const latest = await queryOnce(COL, [], { orderBy: ['createdAt', 'desc'], limit: 100 });
-  const featured = latest.filter((p) => p.isFeatured);
-  return featured.slice(0, count);
+  // Indexed query — featured products are found directly instead of scanning
+  // the latest 100 docs and filtering client-side (which missed older
+  // featured listings).
+  const featured = await queryOnce(COL, [where('isFeatured', '==', true)], {
+    orderBy: ['createdAt', 'desc'],
+    limit: count,
+  });
+  return featured;
 }
 
 export function getLatestProducts(count = 12) {
@@ -69,20 +74,41 @@ export function marketplaceProducts({ cursor, pageSize = 12, category, businessI
   });
 }
 
-// Client-side search filter after a bounded query. Kept deliberately bounded so
-// we never read thousands of documents in one go.
-export function searchProducts(term) {
-  return queryOnce(COL, [], { orderBy: ['createdAt', 'desc'], limit: 100 }).then(
-    (all) =>
-      term
-        ? all.filter((p) => {
-            const haystack = `${p.name || ''} ${p.description || ''} ${
-              p.category || ''
-            } ${p.businessName || ''}`.toLowerCase();
-            return haystack.includes(term.toLowerCase());
-          })
-        : all
-  );
+// ---------------------------------------------------------------------------
+// Search — windowed, paginated.
+//
+// Firestore has no full-text index, so search walks the listing in bounded
+// windows ordered by `createdAt` (a Firestore index) and filters each window.
+// Unlike the old "latest 100 docs" scan, older listings are reachable and
+// results paginate: each request scans a bounded number of documents and
+// returns one page of matches plus a cursor for the next.
+// ---------------------------------------------------------------------------
+
+const matchesTerm = (item, term) => {
+  const haystack = `${item.name || ''} ${item.description || ''} ${item.category || ''} ${item.businessName || ''}`.toLowerCase();
+  return haystack.includes(String(term || '').toLowerCase());
+};
+
+/**
+ * One page of search results (windowed + paginated — see
+ * `_base.windowedSearch` for the pattern and rationale).
+ */
+export function searchProductsPage(term, opts = {}) {
+  return windowedSearch(COL, (doc) => !term || matchesTerm(doc, term), opts);
+}
+
+/** Full result list, bounded by `maxScan` scanned documents. */
+export async function searchProducts(term, { maxScan = 300 } = {}) {
+  const all = [];
+  let cursor = null;
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await searchProductsPage(term, { cursor, pageSize: 50, maxScan });
+    all.push(...page.items);
+    if (page.done || page.items.length === 0) break;
+    cursor = page.nextCursor;
+  }
+  return all;
 }
 
 export function deleteProduct(id) {

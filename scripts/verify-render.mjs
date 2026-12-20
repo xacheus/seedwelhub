@@ -337,7 +337,8 @@ check('ForwardDialog, ReportDialog, CallOverlay and Lightbox render their overla
   assert.match(report, /Submit report/);
 
   const call = mount(h(CallOverlay, { call: { name: 'Bob', video: false }, onClose: () => {} }));
-  assert.match(call, /Calling…/);
+  // Calls are honestly reported as unavailable — no fake "connected" state.
+  assert.match(call, /Calls are not available yet/);
   assert.match(call, /aria-label="End call"/);
 
   const box = mount(h(Lightbox, { src: 'https://x.test/i.jpg', caption: 'New stock', onClose: () => {} }));

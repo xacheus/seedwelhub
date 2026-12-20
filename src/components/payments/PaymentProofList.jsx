@@ -7,6 +7,7 @@ import { useToast } from '../../contexts/ToastContext';
 import {
   confirmPaymentProof,
   rejectPaymentProof,
+  requestMoreInfo,
 } from '../../services/paymentProofService';
 import { findDuplicateReferences } from '../../services/paymentService';
 import { PROOF_STATUS, PROOF_STATUS_LABELS } from '../../utils/constants';
@@ -75,6 +76,22 @@ export default function PaymentProofList({ proofs, order, business, onReviewed }
     }
   };
 
+  const handleMoreInfo = async (proof) => {
+    setBusyId(`info-${proof.id}`);
+    try {
+      await requestMoreInfo(proof, {
+        reviewerId: user.uid,
+        note: reason[proof.id] || 'Please provide a clearer payment screenshot or transaction reference.',
+      });
+      showToast('The buyer has been asked for more information.', 'success');
+      onReviewed?.();
+    } catch (err) {
+      showToast(err.message || 'Could not send the information request.', 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const handleReject = async (proof) => {
     setBusyId(`reject-${proof.id}`);
     try {
@@ -99,7 +116,7 @@ export default function PaymentProofList({ proofs, order, business, onReviewed }
 
       <div className="proof-list">
         {proofs.map((proof) => {
-          const pending = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW].includes(proof.status);
+          const pending = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW, PROOF_STATUS.MORE_INFO].includes(proof.status);
           const dupes = duplicates[proof.id];
 
           return (
@@ -170,6 +187,14 @@ export default function PaymentProofList({ proofs, order, business, onReviewed }
                     Payment Confirmed
                   </Button>
                   <Button
+                    variant="outline"
+                    size="sm"
+                    loading={busyId === `info-${proof.id}`}
+                    onClick={() => handleMoreInfo(proof)}
+                  >
+                    Request info
+                  </Button>
+                  <Button
                     variant="ghost"
                     size="sm"
                     loading={busyId === `reject-${proof.id}`}
@@ -179,7 +204,7 @@ export default function PaymentProofList({ proofs, order, business, onReviewed }
                   </Button>
                   <input
                     className="form__input proof-card__reason"
-                    placeholder="Reason (for rejection)"
+                    placeholder="Reason / information needed"
                     value={reason[proof.id] || ''}
                     onChange={(event) =>
                       setReason((prev) => ({ ...prev, [proof.id]: event.target.value }))

@@ -17,6 +17,8 @@ export const MESSAGE_TYPES = {
   LOCATION: 'location',
   STICKER: 'sticker',
   SYSTEM: 'system',
+  // Marketplace context card: a product, order or quotation shared inline.
+  CONTEXT: 'context',
 };
 
 // Emoji shown next to each message type in previews, quotes and the inbox.
@@ -28,7 +30,25 @@ const TYPE_PREVIEWS = {
   [MESSAGE_TYPES.LOCATION]: '📍 Location',
   [MESSAGE_TYPES.STICKER]: '🎬 Sticker',
   [MESSAGE_TYPES.SYSTEM]: 'ℹ️',
+  [MESSAGE_TYPES.CONTEXT]: '🧾',
 };
+
+/** Where a shared context card links to. */
+export function contextHref(context) {
+  if (!context?.kind) return null;
+  if (context.kind === 'product') return `/products/${context.id}`;
+  if (context.kind === 'order') return `/orders/${context.id}`;
+  if (context.kind === 'quotation') return '/documents/quotations';
+  return null;
+}
+
+const CONTEXT_KIND_LABELS = { product: 'Product', order: 'Order', quotation: 'Quotation' };
+
+/** Short label for the shared context card ("Product · K250.00"). */
+export function contextLabel(context) {
+  if (!context?.kind) return 'Shared card';
+  return CONTEXT_KIND_LABELS[context.kind] || 'Shared card';
+}
 
 /** One-line preview of a message for quotes, pinned banners and the inbox. */
 export function messagePreview(message) {
@@ -37,6 +57,9 @@ export function messagePreview(message) {
   const base = TYPE_PREVIEWS[message.type];
   if (message.type === MESSAGE_TYPES.FILE && message.mediaName) {
     return `📎 ${message.mediaName}`;
+  }
+  if (message.type === MESSAGE_TYPES.CONTEXT && message.context) {
+    return `🧾 ${contextLabel(message.context)}: ${message.context.name || message.context.id || ''}`.trim();
   }
   const text = (message.text || '').trim();
   if (base && text) return `${base} ${text}`;

@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, queryOnce } from './_base';
+import { createDoc, getById, patchDoc, queryOnce, windowedSearch } from './_base';
 import { where, orderBy, limit } from '../firebase/firestore';
 import { COLLECTIONS } from '../utils/constants';
 
@@ -45,16 +45,28 @@ export async function updateService(id, data) {
   return patchDoc(COL, id, data);
 }
 
-export function searchServices(term) {
-  return queryOnce(COL, [], { orderBy: ['createdAt', 'desc'], limit: 100 }).then(
-    (all) =>
-      term
-        ? all.filter((s) => {
-            const haystack = `${s.name || ''} ${s.description || ''} ${
-              s.category || ''
-            } ${s.businessName || ''}`.toLowerCase();
-            return haystack.includes(term.toLowerCase());
-          })
-        : all
-  );
+const matchesTerm = (item, term) => {
+  const haystack = `${item.name || ''} ${item.description || ''} ${item.category || ''} ${item.businessName || ''}`.toLowerCase();
+  return haystack.includes(String(term || '').toLowerCase());
+};
+
+/**
+ * One page of service search results (windowed + paginated — see
+ * `_base.windowedSearch` for the pattern and rationale).
+ */
+export function searchServicesPage(term, opts = {}) {
+  return windowedSearch(COL, (doc) => !term || matchesTerm(doc, term), opts);
+}
+
+export async function searchServices(term, { maxScan = 300 } = {}) {
+  const all = [];
+  let cursor = null;
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await searchServicesPage(term, { cursor, pageSize: 50, maxScan });
+    all.push(...page.items);
+    if (page.done || page.items.length === 0) break;
+    cursor = page.nextCursor;
+  }
+  return all;
 }

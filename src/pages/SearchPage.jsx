@@ -8,9 +8,9 @@ import ServiceCard from '../components/ServiceCard';
 import LocationBar from '../components/LocationBar';
 import { EmptyState, ErrorState } from '../components/PageState';
 import useDebounce from '../hooks/useDebounce';
-import { searchProducts } from '../services/productService';
-import { searchServices } from '../services/serviceService';
-import { searchBusinesses } from '../services/businessService';
+import { searchProductsPage } from '../services/productService';
+import { searchServicesPage } from '../services/serviceService';
+import { searchBusinessesPage } from '../services/businessService';
 import { useMarketLocation } from '../contexts/LocationContext';
 import { BUSINESS_CATEGORIES } from '../utils/constants';
 import { friendlyError } from '../utils/firebaseErrors';
@@ -63,6 +63,10 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [results, setResults] = useState({ products: [], services: [], businesses: [] });
+  // Pagination cursors per kind — search is windowed server-side, not a
+  // "latest 100 docs" scan, and older results load on demand.
+  const [cursors, setCursors] = useState({ products: null, services: null, businesses: null });
+  const [loadingMore, setLoadingMore] = useState(false);
   const { place, label } = useMarketLocation();
 
   const activeFilters = useMemo(
@@ -70,30 +74,75 @@ export default function SearchPage() {
     [debouncedQuery, category]
   );
 
+  const applyCategory = (items, categoryFilter) =>
+    categoryFilter ? items.filter((i) => i.category === categoryFilter) : items;
+
   const runSearch = async (q, categoryFilter) => {
     if (!q && !categoryFilter) {
       setResults({ products: [], services: [], businesses: [] });
+      setCursors({ products: null, services: null, businesses: null });
       return;
     }
     setLoading(true);
     setError('');
     try {
       const [products, services, businesses] = await Promise.all([
-        searchProducts(q).then((items) =>
-          categoryFilter ? items.filter((i) => i.category === categoryFilter) : items
-        ),
-        searchServices(q).then((items) =>
-          categoryFilter ? items.filter((i) => i.category === categoryFilter) : items
-        ),
-        searchBusinesses(q).then((items) =>
-          categoryFilter ? items.filter((i) => i.category === categoryFilter) : items
-        ),
+        searchProductsPage(q, { pageSize: 12 }),
+        searchServicesPage(q, { pageSize: 12 }),
+        searchBusinessesPage(q, { pageSize: 12 }),
       ]);
-      setResults({ products, services, businesses });
+      setResults({
+        products: applyCategory(products.items, categoryFilter),
+        services: applyCategory(services.items, categoryFilter),
+        businesses: applyCategory(businesses.items, categoryFilter),
+      });
+      setCursors({
+        products: products.done ? null : products.nextCursor,
+        services: services.done ? null : services.nextCursor,
+        businesses: businesses.done ? null : businesses.nextCursor,
+      });
     } catch (err) {
       setError(friendlyError(err));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadMore = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const q = debouncedQuery.trim();
+      const fetchKind = async (fn, key) => {
+        if (cursors[key] === null) return null;
+        const page = await fn(q, { cursor: cursors[key], pageSize: 12 });
+        return { key, page };
+      };
+      const pages = (
+        await Promise.all([
+          fetchKind(searchProductsPage, 'products'),
+          fetchKind(searchServicesPage, 'services'),
+          fetchKind(searchBusinessesPage, 'businesses'),
+        ])
+      ).filter(Boolean);
+      setResults((prev) => {
+        const next = { ...prev };
+        for (const { key, page } of pages) {
+          next[key] = [...prev[key], ...applyCategory(page.items, category)];
+        }
+        return next;
+      });
+      setCursors((prev) => {
+        const next = { ...prev };
+        for (const { key, page } of pages) {
+          next[key] = page.done ? null : page.nextCursor;
+        }
+        return next;
+      });
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -253,6 +302,19 @@ export default function SearchPage() {
 
           {!visible && (
             <EmptyState title="Nothing here yet" message="No results for this filter." />
+          )}
+
+          {(cursors.products || cursors.services || cursors.businesses) && (
+            <div className="flex justify-center mt-16">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={loadMore}
+                disabled={loadingMore}
+              >
+                {loadingMore ? 'Loading…' : 'Load more results'}
+              </button>
+            </div>
           )}
         </>
       )}

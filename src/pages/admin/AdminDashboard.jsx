@@ -1,26 +1,18 @@
 import Spinner from '../../components/Spinner';
 import { ErrorState } from '../../components/PageState';
 import useAsync from '../../hooks/useAsync';
-import { getTotalUsers, getTotalBusinesses, getTotalProducts, getTotalOrders, getTotalPayments, getRecentAuditLogs, getSecurityEvents } from '../../services/adminService';
+import { getPlatformCounts, getRecentAuditLogs, getSecurityEvents } from '../../services/adminService';
 import { relativeTime } from '../../utils/format';
 
 export default function AdminDashboard() {
   const stats = useAsync(async () => {
-    const [users, businesses, products, orders, payments, auditLogs, securityEvents] = await Promise.all([
-      getTotalUsers(),
-      getTotalBusinesses(),
-      getTotalProducts(),
-      getTotalOrders(),
-      getTotalPayments(),
+    const [counts, auditLogs, securityEvents] = await Promise.all([
+      getPlatformCounts(),
       getRecentAuditLogs(8),
       getSecurityEvents(8),
     ]);
     return {
-      users: users.length,
-      businesses: businesses.length,
-      products: products.length,
-      orders: orders.length,
-      payments: payments.length,
+      ...counts,
       auditLogs,
       securityEvents,
     };

@@ -61,7 +61,7 @@ export function getPendingProofsForBusiness(businessId) {
 }
 
 export async function getAllPendingProofs() {
-  const statuses = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW];
+  const statuses = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW, PROOF_STATUS.MORE_INFO];
   const groups = await Promise.all(statuses.map((status) =>
     queryOnce(COL, [where('status', '==', status)], { orderBy: ['createdAt', 'desc'] })
   ));
@@ -157,6 +157,13 @@ export async function submitPaymentProof({
     paymentId: payment?.id || null,
     businessId,
   };
+  // Lifecycle hint — the server dispatcher uses it to send the matching
+  // transactional email (payment-proof-submitted) to the seller only.
+  const sellerRelated = {
+    ...related,
+    event: 'proof_submitted',
+    transactionReference: proof.transactionReference || '',
+  };
 
   if (ownerId && ownerId !== buyerId) {
     await createNotification({
@@ -164,7 +171,7 @@ export async function submitPaymentProof({
       title: 'Payment proof submitted 🧾',
       message: `${buyerName || 'A buyer'} submitted proof of ${formatCurrency(numericAmount, currency)} for order ${order?.orderNumber || invoice?.invoiceNumber || ''}. Review and confirm or reject it.`,
       type: NOTIFICATION_TYPES.PAYMENTS,
-      related,
+      related: sellerRelated,
     }).catch(() => {});
   }
 
@@ -289,6 +296,8 @@ export async function confirmPaymentProof(proof, { reviewerId, business = null, 
         invoiceId: proof.invoiceId || null,
         receiptId: receipt?.id || null,
         paymentId: proof.paymentId || null,
+        event: 'proof_confirmed',
+        receiptNumber: receipt?.receiptNumber || '',
       },
     }).catch(() => {});
   }
@@ -322,6 +331,8 @@ export async function rejectPaymentProof(proof, { reviewerId, reason = '' } = {}
         paymentProofId: proof.id,
         orderId: proof.orderId,
         businessId: proof.businessId,
+        event: 'proof_rejected',
+        reason: String(reason || '').slice(0, 200),
       },
     }).catch(() => {});
   }
@@ -342,4 +353,42 @@ export async function markProofUnderReview(proof, reviewerId) {
     reviewedBy: reviewerId || null,
   });
   return { ...proof, status: PROOF_STATUS.UNDER_REVIEW };
+}
+
+/**
+ * Seller/admin need more evidence before deciding (unclear screenshot, missing
+ * reference, amount mismatch…). The proof stays open and the buyer is asked to
+ * resubmit with the extra information — the order remains awaiting payment.
+ */
+export async function requestMoreInfo(proof, { reviewerId, note = '' } = {}) {
+  await patchDoc(COL, proof.id, {
+    status: PROOF_STATUS.MORE_INFO,
+    reviewedBy: reviewerId || null,
+    reviewedAt: serverTimestamp(),
+    reviewNote: String(note || '').slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  });
+  if (proof.buyerId) {
+    await createNotification({
+      recipientId: proof.buyerId,
+      title: 'More information needed 📝',
+      message: `The seller needs more information about your payment proof for ${proof.orderNumber || proof.invoiceNumber || 'your order'}.${note ? ` Note: ${String(note).slice(0, 200)}` : ''} Please review and resubmit.`,
+      type: NOTIFICATION_TYPES.PAYMENTS,
+      related: {
+        paymentProofId: proof.id,
+        orderId: proof.orderId || null,
+        invoiceId: proof.invoiceId || null,
+        businessId: proof.businessId || null,
+        event: 'proof_more_info',
+        reason: String(note || '').slice(0, 200),
+      },
+    }).catch(() => {});
+  }
+  await recordAuditLog({
+    actorId: reviewerId,
+    action: 'payment_proof.more_info',
+    target: `paymentProofs/${proof.id}`,
+    details: { orderId: proof.orderId, note: String(note || '').slice(0, 200) },
+  }).catch(() => {});
+  return { ...proof, status: PROOF_STATUS.MORE_INFO };
 }

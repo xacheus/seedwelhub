@@ -27,6 +27,16 @@ export async function createReview({
   authorName = '',
   authorPhoto = '',
 }) {
+  // Genuine-purchase gating: only a buyer who actually received the product /
+  // service may review it. This is checked here in the service (the UI can be
+  // bypassed) against the buyer's own orders.
+  const verified = await verifyPurchase({ authorId, productId, businessId });
+  if (!verified) {
+    const error = new Error('You can only review products or services you have bought and received.');
+    error.code = 'review/require-purchase';
+    throw error;
+  }
+
   const review = await createDoc(COL, {
     businessId,
     productId,
@@ -35,7 +45,12 @@ export async function createReview({
     comment,
     authorName,
     authorPhoto,
+    verifiedPurchase: true,
   });
+
+  // Keep the listing/business rating aggregates truthful — the UI reads
+  // `rating` + `reviewCount`, which were previously never updated.
+  await recomputeAggregates({ productId, businessId }).catch(() => {});
 
   // Seller activity: let the business owner know a customer left a review.
   // Fire-and-forget so a notification failure never blocks posting a review.
@@ -49,6 +64,52 @@ export async function createReview({
   }).catch(() => {});
 
   return review;
+}
+
+/** Statuses that count as "genuinely received". */
+export const PURCHASE_VERIFIED_STATUSES = ['Delivered', 'Completed'];
+
+async function verifyPurchase({ authorId, productId, businessId }) {
+  if (!authorId) return false;
+  const orders = await queryOnce(COLLECTIONS.ORDERS, [where('buyerId', '==', authorId)], {
+    orderBy: ['createdAt', 'desc'],
+    limit: 100,
+  });
+  return orders.some((order) => {
+    if (!PURCHASE_VERIFIED_STATUSES.includes(order.status)) return false;
+    if (productId) {
+      return (order.items || []).some((item) => item.productId === productId);
+    }
+    return order.businessId === businessId;
+  });
+}
+
+/**
+ * Recompute `rating` + `reviewCount` on the product and its business from the
+ * stored reviews. Simple read-modify-write over the review set — a product's
+ * review count is small, and the aggregate is always derived from truth rather
+ * than incremented blindly.
+ */
+export async function recomputeAggregates({ productId = null, businessId = null } = {}) {
+  const results = {};
+  if (productId) {
+    const reviews = await queryOnce(COL, [where('productId', '==', productId)]);
+    results.product = await writeAggregate(COLLECTIONS.PRODUCTS, productId, reviews);
+  }
+  if (businessId) {
+    const reviews = await queryOnce(COL, [where('businessId', '==', businessId)]);
+    results.business = await writeAggregate(COLLECTIONS.BUSINESSES, businessId, reviews);
+  }
+  return results;
+}
+
+async function writeAggregate(collection, id, reviews) {
+  const count = reviews.length;
+  const average = count
+    ? Math.round((reviews.reduce((sum, r) => sum + Math.min(5, Math.max(0, Number(r.rating) || 0)), 0) / count) * 10) / 10
+    : 0;
+  await patchDoc(collection, id, { rating: average, reviewCount: count });
+  return { rating: average, reviewCount: count };
 }
 
 /**
@@ -81,5 +142,10 @@ async function notifyBusinessOwner({ businessId, productId, reviewId, authorId, 
 }
 
 export async function updateReview(id, data) {
-  return patchDoc(COL, id, data);
+  const before = await getById(COL, id);
+  const updated = await patchDoc(COL, id, data);
+  const productId = updated?.productId ?? before?.productId ?? null;
+  const businessId = updated?.businessId ?? before?.businessId ?? null;
+  await recomputeAggregates({ productId, businessId }).catch(() => {});
+  return updated;
 }

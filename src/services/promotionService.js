@@ -51,17 +51,27 @@ export async function getPromotionsByOwner(ownerId) {
   return hydrate(docs);
 }
 
-// Live promotions across the whole marketplace, newest first. Bounded so the
-// homepage never pulls an unbounded collection.
+// Live promotions across the whole marketplace, newest first. The query is
+// bounded by the schedule index (`endAt` in the future) instead of scanning
+// the latest 100 documents — expired promotions never match and older live
+// ones are never missed.
 export async function getActivePromotions(count = 24) {
-  const docs = await queryOnce(COL, [], { orderBy: ['createdAt', 'desc'], limit: 100 });
+  const docs = await queryOnce(COL, [where('endAt', '>', new Date())], {
+    orderBy: ['createdAt', 'desc'],
+    limit: 100,
+  });
   return activePromotions(docs).slice(0, count);
 }
 
 // Promotions covering a single product — used by the product detail page.
+// `array-contains` is a Firestore index, so this reads only the promotions
+// that actually target the product (plus their schedule check).
 export async function getPromotionsForProduct(productId) {
   if (!productId) return null;
-  const docs = await queryOnce(COL, [], { orderBy: ['createdAt', 'desc'], limit: 100 });
+  const docs = await queryOnce(COL, [where('productIds', 'array-contains', productId)], {
+    orderBy: ['createdAt', 'desc'],
+    limit: 50,
+  });
   return promotionForProduct(productId, docs);
 }
 

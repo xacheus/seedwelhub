@@ -89,6 +89,8 @@ export const COLLECTIONS = {
   SUPPORT_TICKETS: 'supportTickets',
   PROMOTIONS: 'promotions',
   PROMO_BANNERS: 'promoBanners',
+  PAYMENT_CHANNELS: 'paymentChannels',
+  PAYMENT_CHANNEL_ACCOUNTS: 'paymentChannelAccounts',
 };
 
 export const ORDER_STATUS = {
@@ -100,6 +102,7 @@ export const ORDER_STATUS = {
   SHIPPED: 'Shipped',
   OUT_FOR_DELIVERY: 'Out for Delivery',
   DELIVERED: 'Delivered',
+  COMPLETED: 'Completed',
 };
 
 export const ORDER_STATUS_FLOW = [
@@ -111,6 +114,24 @@ export const ORDER_STATUS_FLOW = [
   ORDER_STATUS.SHIPPED,
   ORDER_STATUS.OUT_FOR_DELIVERY,
   ORDER_STATUS.DELIVERED,
+  ORDER_STATUS.COMPLETED,
+];
+
+// Fulfilment stages a seller actively drives (dispatch bookkeeping).
+export const ORDER_FULFILLMENT_ACTIONS = {
+  PROCESSING: ORDER_STATUS.PROCESSING,
+  READY: ORDER_STATUS.READY,
+  SHIPPED: ORDER_STATUS.SHIPPED,
+  OUT_FOR_DELIVERY: ORDER_STATUS.OUT_FOR_DELIVERY,
+};
+
+// Buyer-reported fulfilment problems ("report a problem" on the order).
+export const ORDER_ISSUES = [
+  { id: 'not_arrived', label: 'Product has not arrived' },
+  { id: 'damaged', label: 'Product arrived damaged' },
+  { id: 'wrong_item', label: 'Wrong or incomplete product' },
+  { id: 'not_as_described', label: 'Not as described' },
+  { id: 'other', label: 'Something else' },
 ];
 
 export const PAYMENT_STATUS = {
@@ -238,6 +259,7 @@ export const LEGACY_INVOICE_STATUS_MAP = {
 export const PROOF_STATUS = {
   SUBMITTED: 'submitted',
   UNDER_REVIEW: 'under_review',
+  MORE_INFO: 'more_info',
   CONFIRMED: 'confirmed',
   REJECTED: 'rejected',
 };
@@ -245,6 +267,7 @@ export const PROOF_STATUS = {
 export const PROOF_STATUS_LABELS = {
   [PROOF_STATUS.SUBMITTED]: 'Awaiting review',
   [PROOF_STATUS.UNDER_REVIEW]: 'Under review',
+  [PROOF_STATUS.MORE_INFO]: 'More information requested',
   [PROOF_STATUS.CONFIRMED]: 'Confirmed',
   [PROOF_STATUS.REJECTED]: 'Rejected',
 };
@@ -337,6 +360,29 @@ export const NOTIFICATION_TYPES = {
   BUSINESS: 'business',
   SECURITY: 'security',
   GENERAL: 'general',
+};
+
+// ---------------------------------------------------------------------------
+// Reports & investigations — the admin control centre tracks every report
+// through this lifecycle. Evidence submitted with a report is preserved
+// untouched for lawful escalation; only status/notes change as the case moves.
+// ---------------------------------------------------------------------------
+export const REPORT_STATUSES = [
+  'Submitted',
+  'Under Review',
+  'Awaiting Evidence',
+  'Action Taken',
+  'Escalated',
+  'Closed',
+];
+
+export const REPORT_STATUS_LABELS = {
+  Submitted: 'Submitted',
+  'Under Review': 'Under Review',
+  'Awaiting Evidence': 'Awaiting Evidence',
+  'Action Taken': 'Action Taken',
+  Escalated: 'Escalated',
+  Closed: 'Closed',
 };
 
 export const BUSINESS_CATEGORIES = [

@@ -18,6 +18,9 @@ const UNIT_SUITES = [
   '/scripts/verify-auth.mjs',
   '/scripts/verify-brevo.mjs',
   '/scripts/verify-message-email.mjs',
+  '/scripts/verify-checkout.mjs',
+  '/scripts/verify-email-templates.mjs',
+  '/scripts/verify-media.mjs',
   '/scripts/verify-android.mjs',
   '/scripts/verify-layout.mjs',
   '/scripts/verify-navigation.mjs',
@@ -31,6 +34,10 @@ const UNIT_SUITES = [
 // Suites that need the Firestore mock swapped in.
 const FLOW_SUITES = [
   '/scripts/verify-flows.mjs',
+  '/scripts/verify-order-lifecycle.mjs',
+  '/scripts/verify-inventory-reviews.mjs',
+  '/scripts/verify-admin.mjs',
+  '/scripts/verify-chat-cards.mjs',
   '/scripts/verify-support.mjs',
   '/scripts/verify-messaging.mjs',
   '/scripts/verify-messaging-upgrade.mjs',

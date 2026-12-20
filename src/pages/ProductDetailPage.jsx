@@ -12,11 +12,13 @@ import ImageLightbox from '../components/ImageLightbox';
 import PromoPrice from '../components/PromoPrice';
 import PromoCountdown from '../components/PromoCountdown';
 import useDocument from '../hooks/useDocument';
+import useAsync from '../hooks/useAsync';
 import useStartConversation from '../hooks/useStartConversation';
 import { getProduct } from '../services/productService';
 import { getPromotionsForProduct } from '../services/promotionService';
 import { applyPromotion } from '../utils/promotions';
 import { placeOrder } from '../services/orderService';
+import { getAcceptedMethodSummary } from '../services/sellerPaymentService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useCart } from '../contexts/CartContext';
@@ -25,6 +27,12 @@ import { formatCurrency } from '../utils/format';
 export default function ProductDetailPage() {
   const { id } = useParams();
   const { data: raw, loading, error, notFound, retry } = useDocument(getProduct, id, []);
+  // Only the payment methods this seller accepts (label/type only — account
+  // details are released after the order exists, via the trusted endpoint).
+  const acceptedMethods = useAsync(
+    () => (raw?.businessId ? getAcceptedMethodSummary(raw.businessId) : Promise.resolve([])),
+    [raw?.businessId]
+  );
   const [activeImage, setActiveImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [promotion, setPromotion] = useState(null);
@@ -309,6 +317,7 @@ export default function ProductDetailPage() {
                   <CheckoutForm
                     buyer={profile}
                     businessId={product.businessId}
+                    acceptedMethods={acceptedMethods.data || []}
                     summary={`${qty} × ${product.name}`}
                     total={(Number(product.price) || 0) * qty}
                     currency={product.currency}

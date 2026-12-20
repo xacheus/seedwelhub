@@ -3,6 +3,20 @@ import { WATERMARK_LOGO } from '../assets';
 
 // Global React Error Boundary. Catches unexpected crashes so users never see a
 // blank screen or an internal stack trace.
+//
+// Chunk-load failures get their own treatment: they happen when a deployment
+// replaced the hashed JS chunks while the user still holds the previous
+// index.html (stale tab / cached SPA route). "Try again" cannot fix that —
+// the missing chunk URL is gone for good — so the primary action becomes a
+// full reload, which re-fetches the no-cache HTML and the current chunk URLs.
+export function isChunkLoadError(error) {
+  const message = String(error?.message || error || '');
+  return (
+    error?.name === 'ChunkLoadError' ||
+    /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk [\w-]+ failed|Loading CSS chunk [\w-]+ failed/i.test(message)
+  );
+}
+
 export default class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -16,9 +30,25 @@ export default class ErrorBoundary extends Component {
   componentDidCatch(error, errorInfo) {
     // Log internally for debugging only — never displayed to users.
     console.error('[SeedwelHub] Uncaught error:', error, errorInfo);
+    // Stale-deployment recovery: if the failing chunk is old, the first
+    // reload after a new deployment already fetches fresh assets. A single
+    // automatic reload is safe and resolves the white screen without
+    // trapping the user in a loop (guarded by a session flag).
+    if (
+      isChunkLoadError(error) &&
+      typeof window !== 'undefined' &&
+      !sessionStorage.getItem('seedwel.chunkReloaded')
+    ) {
+      sessionStorage.setItem('seedwel.chunkReloaded', '1');
+      window.location.reload();
+    }
   }
 
   handleTryAgain = () => {
+    if (isChunkLoadError(this.state.error) && typeof window !== 'undefined') {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
   };
 
@@ -31,17 +61,20 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
+      const stale = isChunkLoadError(this.state.error);
       return (
         <div className="error-boundary">
           <img loading="lazy" decoding="async" src={WATERMARK_LOGO} alt="Seedwel Hub" style={{ height: 56, marginBottom: 16 }} />
           <div className="error-boundary__icon" aria-hidden="true">⚠️</div>
-          <h1 className="error-boundary__title">Something went wrong</h1>
+          <h1 className="error-boundary__title">{stale ? 'This page needs a refresh' : 'Something went wrong'}</h1>
           <p className="error-boundary__msg">
-            We couldn't load this page. Please try again.
+            {stale
+              ? 'The app was updated while this tab was open. Reload to get the latest version — your data is safe.'
+              : "We couldn't load this page. Please try again."}
           </p>
           <div className="error-boundary__actions">
             <button type="button" className="btn btn--primary" onClick={this.handleTryAgain}>
-              Try Again
+              {stale ? 'Reload page' : 'Try Again'}
             </button>
             <button type="button" className="btn btn--secondary" onClick={this.handleGoHome}>
               Go Home

@@ -68,6 +68,8 @@ export async function getFcmAccessToken({ env = process.env, fetchImpl = globalT
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
+    // Token minting is best-effort; never let it hang the function.
+    signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) return null;
   const payload = await response.json();
@@ -98,31 +100,44 @@ export async function sendPush({
 }) {
   if (!token) return { ok: false, error: 'no-token' };
   const account = serviceAccountFromEnv(env);
-  const accessToken = await getFcmAccessToken({ env, fetchImpl });
+  let accessToken = null;
+  try {
+    accessToken = await getFcmAccessToken({ env, fetchImpl });
+  } catch {
+    accessToken = null;
+  }
   if (!accessToken || !account?.project_id) return { ok: false, error: 'not-configured' };
 
-  const response = await fetchImpl(FCM_URL(account.project_id), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      message: {
-        token,
-        notification: { title: String(title || 'Seedwel Hub'), body: String(body || '') },
-        data: Object.fromEntries(
-          Object.entries(data || {}).map(([k, v]) => [String(k), String(v ?? '')])
-        ),
-        webpush: {
-          fcmOptions: { link: env.VERIFICATION_CONTINUE_URL
-            ? String(env.VERIFICATION_CONTINUE_URL).replace(/\/verify-email\/?$/, '/messages')
-            : 'https://seedwelhub.vercel.app/messages' },
-          headers: { Urgency: 'high' },
-        },
+  let response;
+  try {
+    response = await fetchImpl(FCM_URL(account.project_id), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
       },
-    }),
-  });
+      signal: AbortSignal.timeout(8_000),
+      body: JSON.stringify({
+        message: {
+          token,
+          notification: { title: String(title || 'Seedwel Hub'), body: String(body || '') },
+          data: Object.fromEntries(
+            Object.entries(data || {}).map(([k, v]) => [String(k), String(v ?? '')])
+          ),
+          webpush: {
+            fcmOptions: { link: env.VERIFICATION_CONTINUE_URL
+              ? String(env.VERIFICATION_CONTINUE_URL).replace(/\/verify-email\/?$/, '/messages')
+              : 'https://seedwelhub.vercel.app/messages' },
+            headers: { Urgency: 'high' },
+          },
+        },
+      }),
+    });
+  } catch (error) {
+    // Network failure / timeout: pushes are best-effort and must never throw
+    // past this boundary (every execution path returns a result object).
+    return { ok: false, error: String(error?.message || error).slice(0, 120) };
+  }
 
   if (response.ok) {
     const payload = await response.json().catch(() => ({}));

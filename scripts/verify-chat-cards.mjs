@@ -25,9 +25,9 @@ const {
 console.log('\nCONTEXT CARDS');
 
 await check('context helpers map kinds to routes and labels', () => {
-  assert.equal(chat.contextHref({ kind: 'product', id: 'p1' }), '/products/p1');
-  assert.equal(chat.contextHref({ kind: 'order', id: 'o1' }), '/orders/o1');
-  assert.equal(chat.contextHref({ kind: 'quotation', id: 'q1' }), '/documents/quotations');
+  assert.equal(chat.contextHref({ kind: 'product', id: 'p1' }), '/product/p1');
+  assert.equal(chat.contextHref({ kind: 'order', id: 'o1' }), '/order/o1');
+  assert.equal(chat.contextHref({ kind: 'quotation', id: 'q1' }), '/quotation/q1');
   assert.equal(chat.contextLabel({ kind: 'order' }), 'Order');
   assert.equal(chat.MESSAGE_TYPES.CONTEXT, 'context');
 });

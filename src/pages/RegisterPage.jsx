@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { createUser, friendlyAuthError, sendVerificationEmail as firebaseSendVerification, syncProfile } from '../firebase/auth';
+import { createUser, friendlyAuthError, requestVerificationOtp, syncProfile } from '../firebase/auth';
 import { ensureUserDocument } from '../services/userService';
 import { uploadImageToCloudinary } from '../cloudinary/upload';
 import { useToast } from '../contexts/ToastContext';
@@ -75,20 +75,22 @@ export default function RegisterPage() {
       // 3. Sync display name / photo onto the Auth profile.
       await syncProfile({ displayName: name, photoURL: photoUrl || null }).catch(() => {});
 
-      // 4. Send verification email. Account creation has already succeeded, so
-      // a delivery failure must not pretend registration failed or strand the
-      // signed-in user; the verification page will offer a clear retry.
+      // 4. Send the six-digit verification code. The server generates it and
+      // Brevo delivers it — no Firebase verification link is used. Account
+      // creation has already succeeded, so a delivery failure must not pretend
+      // registration failed or strand the signed-in user; the verification
+      // screen will offer a clear resend.
       let verificationSent = true;
       try {
-        await firebaseSendVerification();
+        await requestVerificationOtp();
       } catch {
         verificationSent = false;
       }
 
       showToast(
         verificationSent
-          ? 'Account created. Check your email for the Seedwel Hub verification link.'
-          : 'Account created, but the verification email could not be sent. You can retry from the next screen.',
+          ? 'Account created. Check your email for a six-digit verification code.'
+          : 'Account created, but the verification code could not be sent. You can resend it from the next screen.',
         verificationSent ? 'success' : 'info'
       );
       const verifyParams = new URLSearchParams();

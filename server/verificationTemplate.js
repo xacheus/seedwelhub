@@ -1,26 +1,17 @@
-// Seedwel Hub verification email template.
+// Brevo transactional email template: email verification OTP code.
+// Pure functions — no Firebase, no network. Output is the exact
+// { subject, htmlContent, textContent } object sendTransactionalEmail expects.
 //
-// Pure functions, no network and no secrets: everything here can be rendered
-// and asserted in the verification suite. The copy follows
-// docs/email-branding.md (Seedwel green #22a53d, deep navy #101f36, light
-// background #f6f8fb, Arial/Helvetica stack, single column, solid CTA button).
-//
-// Deliberate choices:
-//  - no tracking pixel and no click-tracking wrapper around the action link,
-//    because Brevo/prefetch scanners consuming the single-use code is a real
-//    failure mode;
-//  - the link is shown as text as well, so it still works if a client blocks
-//    the button or rewrites anchors.
+// This template NEVER carries a Firebase verification link: the user copies a
+// six-digit code from the mail into the app. The only clickable destinations
+// are the public site (branding) and a support mailto.
 
-const LOGO_URL = 'https://seedwelhub.vercel.app/Reallogo.png';
 const SITE_URL = 'https://seedwelhub.vercel.app';
-const GREEN = '#22a53d';
-const GREEN_DARK = '#178a30';
-const NAVY = '#101f36';
-const PAGE_BG = '#f6f8fb';
+const LOGO_URL = 'https://seedwelhub.vercel.app/Reallogo.png';
+const SUPPORT_EMAIL = 'admin@xacheus.com';
 
-export function escapeHtml(value = '') {
-  return String(value)
+export function escapeHtml(value) {
+  return String(value ?? '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
@@ -28,79 +19,103 @@ export function escapeHtml(value = '') {
     .replaceAll("'", '&#39;');
 }
 
-function plainName(name, email) {
-  const trimmed = String(name || '').trim();
-  if (!trimmed) return 'there';
-  return trimmed.split(/\s+/)[0].slice(0, 40);
+function plainName(displayName, email) {
+  const name = String(displayName ?? '').trim();
+  return name || String(email ?? '').trim() || 'there';
 }
 
+const CODE_PATTERN = /^\d{6}$/;
+
 /**
- * Build the branded verification email.
+ * Builds the verification-code email.
  *
- * @param {{ name?: string, email: string, link: string, expiresInHours?: number }} input
+ * @param {object} params
+ * @param {string} params.code        the six-digit OTP (goes in the mail only)
+ * @param {string} [params.name]      display name for the greeting
+ * @param {string} [params.email]     destination address (shown in the mail)
+ * @param {number} [params.expiresInMinutes]
  * @returns {{ subject: string, htmlContent: string, textContent: string }}
  */
-export function buildVerificationEmail({ name = '', email, link, expiresInHours = 24 }) {
-  if (typeof link !== 'string' || !/^https:\/\//i.test(link)) {
-    throw new Error('A HTTPS verification link is required.');
+export function buildVerificationOtpEmail({
+  name,
+  email,
+  code,
+  expiresInMinutes = 10,
+}) {
+  const otp = String(code ?? '');
+  if (!CODE_PATTERN.test(otp)) {
+    throw new Error('buildVerificationOtpEmail requires a six-digit code.');
   }
-  const greeting = plainName(name, email);
-  const subject = 'Verify your Seedwel Hub email address';
+  const minutes = Math.max(1, Math.round(Number(expiresInMinutes) || 10));
+  const safeName = escapeHtml(plainName(name, email));
+  const safeEmail = escapeHtml(email ?? '');
+  const subject = 'Your SeedwelHub Verification Code';
 
   const htmlContent = `<!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width">
     <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0;padding:0;background:${PAGE_BG};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAGE_BG};padding:24px 12px;">
+  <body style="margin:0;padding:24px;background:#f6f8fb;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#18212f;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-top:4px solid #22a53d;border-radius:8px;">
       <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:32px;font-family:Arial,Helvetica,sans-serif;">
+        <td style="padding:28px 32px 12px;">
+          <img src="${LOGO_URL}" alt="Seedwel Hub" width="128" style="height:auto;display:block;">
+          <p style="margin:10px 0 0;font-size:12px;letter-spacing:0.22em;color:#64748b;">Buy. Sell. Manage. Grow.</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px 32px 0;">
+          <h1 style="margin:0 0 6px;font-size:22px;line-height:1.3;color:#101f36;">Your SeedwelHub verification code</h1>
+          <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#475569;">
+            Hello ${safeName}, welcome to Seedwel Hub! Thank you for creating your account.
+            To complete your registration, please enter the verification code below.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0 32px 8px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef7ee;border:1px solid #cfe8cf;border-radius:6px;">
             <tr>
-              <td align="center" style="padding-bottom:20px;">
-                <img src="${LOGO_URL}" alt="Seedwel Hub" width="64" height="64" style="display:block;border:0;height:64px;width:64px;" />
-                <div style="margin-top:10px;font-size:16px;font-weight:bold;color:${NAVY};letter-spacing:0.2px;">Seedwel Hub</div>
-                <div style="margin-top:4px;font-size:12px;color:#5b6b82;">Buy. Sell. Manage. Grow.</div>
-              </td>
-            </tr>
-            <tr>
-              <td style="font-size:16px;line-height:1.6;color:${NAVY};">
-                <p style="margin:0 0 14px;">Hi ${escapeHtml(greeting)},</p>
-                <p style="margin:0 0 14px;">
-                  Thanks for joining Seedwel Hub. Confirm that <strong>${escapeHtml(email)}</strong>
-                  is your email address by clicking the button below.
-                </p>
-                <p style="margin:24px 0;text-align:center;">
-                  <a href="${escapeHtml(link)}"
-                     style="display:inline-block;background:${GREEN};color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:8px;">
-                    Verify my email
-                  </a>
-                </p>
-                <p style="margin:0 0 10px;font-size:14px;color:#334155;">
-                  This link can only be used once and expires in ${Number(expiresInHours) || 24} hours.
-                  If the button does not work, copy this address into your browser:
-                </p>
-                <p style="margin:0 0 18px;font-size:13px;line-height:1.5;word-break:break-all;color:${GREEN_DARK};">
-                  ${escapeHtml(link)}
-                </p>
-                <p style="margin:0;font-size:14px;color:#334155;">
-                  If you did not create a Seedwel Hub account, you can ignore this email —
-                  no account will be activated with this address.
-                </p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding-top:26px;border-top:1px solid #e6ebf2;margin-top:24px;">
-                <p style="margin:0;font-size:12px;line-height:1.6;color:#5b6b82;">
-                  Seedwel Hub · Buy. Sell. Manage. Grow.<br />
-                  <a href="${SITE_URL}" style="color:${GREEN_DARK};text-decoration:none;">${SITE_URL}</a>
-                </p>
+              <td align="center" style="padding:22px 16px 8px;">
+                <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.18em;color:#178a30;">VERIFICATION CODE</p>
+                <p style="margin:0 0 14px;font-family:'Segoe UI Mono',Consolas,'Courier New',monospace;font-size:38px;letter-spacing:14px;font-weight:700;color:#101f36;">${otp}</p>
               </td>
             </tr>
           </table>
+          <p style="margin:14px 2px 0;font-size:13px;line-height:1.6;color:#475569;">
+            Enter this code in the Seedwel Hub app to verify
+            <strong>${safeEmail}</strong>. The code expires in
+            <strong>${minutes} minutes</strong> and can be used once.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 32px 8px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff8e8;border:1px solid #f2e2b3;border-radius:6px;">
+            <tr>
+              <td style="padding:14px 16px;font-size:13px;line-height:1.6;color:#6b4f12;">
+                <strong>Keep this code private.</strong> Seedwel Hub staff will never ask
+                for your verification code. If you did not create a Seedwel Hub account,
+                you can ignore this email and no account will be activated.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 32px 26px;">
+          <p style="margin:0 0 20px;font-size:13px;line-height:1.6;color:#475569;">
+            Need help? Reply to this email or contact
+            <a href="mailto:${SUPPORT_EMAIL}" style="color:#178a30;">${SUPPORT_EMAIL}</a>.
+          </p>
+          <div style="height:1px;background:#e2e8f0;margin:0 0 18px;"></div>
+          <p style="margin:0;font-size:11px;line-height:1.7;color:#94a3b8;">
+            Seedwel Hub &mdash; Buy. Sell. Manage. Grow.<br>
+            <a href="${SITE_URL}" style="color:#64748b;">seedwelhub.vercel.app</a>
+          </p>
         </td>
       </tr>
     </table>
@@ -108,15 +123,20 @@ export function buildVerificationEmail({ name = '', email, link, expiresInHours 
 </html>`;
 
   const textContent = [
-    `Hi ${greeting},`,
+    'Welcome to Seedwel Hub! Thank you for creating your account.',
+    'To complete your registration, please enter the verification code below.',
     '',
-    `Thanks for joining Seedwel Hub. Confirm that ${email} is your email address:`,
-    link,
+    `Verification code: ${otp}`,
     '',
-    `This link can only be used once and expires in ${Number(expiresInHours) || 24} hours.`,
-    'If you did not create a Seedwel Hub account, you can ignore this email.',
+    `The code expires in ${minutes} minutes and can be used once. If it expires you can request a new code in the app.`,
+    'Keep this code private. Seedwel Hub staff will never ask for your verification code.',
+    'If you did not create a Seedwel Hub account, you can ignore this email and no account will be activated.',
     '',
-    'Seedwel Hub · Buy. Sell. Manage. Grow.',
+    `Need help? Reply to this email or contact ${SUPPORT_EMAIL}.`,
+    '',
+    `Email address: ${email ?? ''}`,
+    '',
+    'Seedwel Hub - Buy. Sell. Manage. Grow.',
     SITE_URL,
   ].join('\n');
 

@@ -408,6 +408,15 @@ service cloud.firestore {
         && request.resource.data.businessId == get(orderPath).data.businessId;
     }
 
+    // ---------- email OTP codes (server-only) ----------
+    // Six-digit verification codes live here as salted HMAC hashes. They are
+    // written, read and consumed exclusively by the Admin SDK inside
+    // api/send-verification.js and api/verify-code.js. Clients have no access
+    // at all — they can only submit a code to the API for server-side checks.
+    match /emailOtps/{otpId} {
+      allow read, write: if false;
+    }
+
     // ---------- users ----------
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();

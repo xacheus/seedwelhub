@@ -47,6 +47,7 @@ export const ACCOUNT_STATUS = {
 // Collection names — mirror the Firestore schema so services stay consistent.
 export const COLLECTIONS = {
   USERS: 'users',
+  EMAIL_OTPS: 'emailOtps',
   PROFILES: 'profiles',
   BUSINESSES: 'businesses',
   BUSINESS_MEMBERS: 'businessMembers',

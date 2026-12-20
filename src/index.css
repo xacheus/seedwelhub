@@ -7342,3 +7342,53 @@ button, .btn { overflow-wrap: anywhere; }
   .chat-inbox__search { flex-basis: 100%; max-width: none; }
   .chat-inbox__action { padding: 10px; }
 }
+
+/* ---- Email OTP verification (six-digit code screen) ---- */
+.otp-inputs {
+  display: flex;
+  gap: 10px;
+}
+.otp-input {
+  width: 100%;
+  max-width: 58px;
+  aspect-ratio: 1 / 1.15;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text, #18212f);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.otp-input:focus {
+  border-color: var(--primary, #22a53d);
+  box-shadow: 0 0 0 3px rgba(34, 165, 61, 0.16);
+}
+.otp-input:disabled {
+  background: #f1f5f9;
+}
+.otp-destination {
+  margin: -8px 0 18px;
+  font-size: 14px;
+  color: var(--text-muted, #64748b);
+}
+.otp-message {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.otp-message--error { color: var(--danger, #b42318); }
+.otp-message--success { color: var(--primary-dark, #178a30); }
+.otp-message--info { color: var(--text-muted, #64748b); }
+.otp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--text-muted, #64748b);
+  flex-wrap: wrap;
+}

@@ -157,6 +157,13 @@ export async function submitPaymentProof({
     paymentId: payment?.id || null,
     businessId,
   };
+  // Lifecycle hint — the server dispatcher uses it to send the matching
+  // transactional email (payment-proof-submitted) to the seller only.
+  const sellerRelated = {
+    ...related,
+    event: 'proof_submitted',
+    transactionReference: proof.transactionReference || '',
+  };
 
   if (ownerId && ownerId !== buyerId) {
     await createNotification({
@@ -164,7 +171,7 @@ export async function submitPaymentProof({
       title: 'Payment proof submitted 🧾',
       message: `${buyerName || 'A buyer'} submitted proof of ${formatCurrency(numericAmount, currency)} for order ${order?.orderNumber || invoice?.invoiceNumber || ''}. Review and confirm or reject it.`,
       type: NOTIFICATION_TYPES.PAYMENTS,
-      related,
+      related: sellerRelated,
     }).catch(() => {});
   }
 
@@ -289,6 +296,8 @@ export async function confirmPaymentProof(proof, { reviewerId, business = null, 
         invoiceId: proof.invoiceId || null,
         receiptId: receipt?.id || null,
         paymentId: proof.paymentId || null,
+        event: 'proof_confirmed',
+        receiptNumber: receipt?.receiptNumber || '',
       },
     }).catch(() => {});
   }
@@ -322,6 +331,8 @@ export async function rejectPaymentProof(proof, { reviewerId, reason = '' } = {}
         paymentProofId: proof.id,
         orderId: proof.orderId,
         businessId: proof.businessId,
+        event: 'proof_rejected',
+        reason: String(reason || '').slice(0, 200),
       },
     }).catch(() => {});
   }
@@ -368,6 +379,8 @@ export async function requestMoreInfo(proof, { reviewerId, note = '' } = {}) {
         orderId: proof.orderId || null,
         invoiceId: proof.invoiceId || null,
         businessId: proof.businessId || null,
+        event: 'proof_more_info',
+        reason: String(note || '').slice(0, 200),
       },
     }).catch(() => {});
   }

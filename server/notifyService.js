@@ -139,3 +139,15 @@ export async function createTrustedNotification({
 }
 
 export { NotifyError };
+
+/**
+ * Post-notification hook used by `api/notify.js` after the trusted write:
+ * push + transactional email via `server/eventEmail.js`. Kept here so the API
+ * layer's dynamic import (`../server/notifyService.js#createEventDispatcher`)
+ * resolves to a real implementation.
+ */
+import { createEventDispatcher as makeEventDispatcher } from './eventEmail.js';
+
+export function createEventDispatcher(options = {}) {
+  return makeEventDispatcher(options);
+}

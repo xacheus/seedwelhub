@@ -218,7 +218,7 @@ export async function dispatchOrder(order, { trackingNumber = '', courierName = 
       title: 'Order dispatched 🚚',
       message: `Order ${order.orderNumber} has been dispatched${update.courierName ? ` with ${update.courierName}` : ''}${update.trackingNumber ? ` (tracking ${update.trackingNumber})` : ''}.`,
       type: 'orders',
-      related: { orderId: order.id, orderNumber: order.orderNumber },
+      related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_dispatched' },
     }).catch(() => {});
   }
   return { ...order, ...update };
@@ -265,7 +265,7 @@ export async function confirmDelivery(order, buyerId) {
       title: 'Delivery confirmed ✅',
       message: `The buyer confirmed delivery of order ${order.orderNumber}. You can mark it complete.`,
       type: 'orders',
-      related: { orderId: order.id, orderNumber: order.orderNumber },
+      related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_delivered' },
     }).catch(() => {});
   }
   return { ...order, status: ORDER_STATUS.DELIVERED };
@@ -291,7 +291,7 @@ export async function completeOrder(order, actorId) {
       title: 'Order completed 🎉',
       message: `Order ${order.orderNumber} has been marked complete.`,
       type: 'orders',
-      related: { orderId: order.id, orderNumber: order.orderNumber },
+      related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_completed' },
     }).catch(() => {});
   }
   return { ...order, status: ORDER_STATUS.COMPLETED };
@@ -318,7 +318,7 @@ export async function reportOrderIssue(order, { issue = 'other', note = '' }, bu
       title: 'Buyer reported a problem ⚠️',
       message: `A problem was reported on order ${order.orderNumber}: ${ORDER_ISSUE_LABELS[safeIssue] || safeIssue}. Open the order to respond.`,
       type: 'orders',
-      related: { orderId: order.id, orderNumber: order.orderNumber },
+      related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_issue' },
     }).catch(() => {});
   }
   return { ...order, issue: safeIssue };

@@ -10,7 +10,7 @@ import { JSDOM } from 'jsdom';
 //   • the fixed header, scrollable message list and fixed composer all render
 //   • typing into the composer and sending creates a real stored message
 //   • the reply flow links the new message to the original
-//   • the ☰ drawer lists the user's conversations
+//   • the ⋮ menu exposes the conversations drawer (quick thread switch)
 //   • a thread with unread history opens ON the unread divider and keeps the
 //     messages below unread until the viewer returns to the latest message
 //   • ⋮ menus offer notification settings; non-admin group members can mute
@@ -137,13 +137,15 @@ check('mounting locks the page body into the fixed chat workspace', () => {
   assert.ok(document.body.classList.contains('chat-workspace-open'), 'body must carry chat-workspace-open');
 });
 
-check('fixed header shows name, status, calls and more-options', () => {
+check('fixed header shows name, status, back navigation and more-options', () => {
   const html = document.body.innerHTML;
   assert.match(html, /Bob/);
-  assert.match(html, /aria-label="Voice call"/);
-  assert.match(html, /aria-label="Video call"/);
+  assert.match(html, /aria-label="Back to conversations"/);
   assert.match(html, /aria-label="More options"/);
-  assert.match(html, /aria-label="Open conversations menu"/);
+  assert.match(html, /aria-label="Mute notifications"/);
+  // Calls are not implemented — no fake call buttons in the header.
+  assert.ok(!/aria-label="Voice call"/.test(html), 'no voice-call button');
+  assert.ok(!/aria-label="Video call"/.test(html), 'no video-call button');
 });
 
 check('message list is the scroll container with day divider and messages', () => {
@@ -214,10 +216,14 @@ await check('⋮ header menu lists search, media, starred, pinned and safety ite
   click(more);
   await flush(30);
   const labels = [...document.querySelectorAll('.chat-menu__item .chat-menu__label')].map((b) => b.textContent);
-  for (const expected of ['Search', 'Media & files', 'Starred messages', 'Pinned messages', 'Clear conversation', 'Conversation settings']) {
+  for (const expected of ['All conversations', 'Search', 'Media & files', 'Starred messages', 'Pinned messages', 'Clear conversation', 'Conversation settings']) {
     assert.ok(labels.includes(expected), `menu should offer “${expected}”`);
   }
-  click(document.querySelector('.chat-menu__item')); // open the first (Search)
+  const searchItem = [...document.querySelectorAll('.chat-menu__item')].find(
+    (b) => b.querySelector('.chat-menu__label')?.textContent === 'Search'
+  );
+  assert.ok(searchItem, 'Search entry exists');
+  click(searchItem);
   await flush(30);
   assert.match(document.body.innerHTML, /Search within conversation/);
 });
@@ -253,8 +259,15 @@ await check('⋮ menu offers a Notifications entry opening the settings sheet', 
   await flush(20);
 });
 
-await check('☰ drawer lists the user’s conversations', async () => {
-  click(document.querySelector('button[aria-label="Open conversations menu"]'));
+await check('⋮ menu opens the conversations drawer (quick thread switch)', async () => {
+  const more = document.querySelector('button[aria-label="More options"]');
+  click(more);
+  await flush(30);
+  const item = [...document.querySelectorAll('.chat-menu__item')].find((b) =>
+    /All conversations/.test(b.textContent)
+  );
+  assert.ok(item, 'the ⋮ menu offers the conversations drawer entry');
+  click(item);
   await flush(60);
   const html = document.body.innerHTML;
   assert.match(html, /Conversations/);
@@ -296,7 +309,7 @@ check('group header shows member count and the same fixed action bar', () => {
   const html = document.body.innerHTML;
   assert.match(html, /Lusaka Wholesale Club/);
   assert.match(html, /3 members/);
-  assert.match(html, /aria-label="Voice call"/);
+  assert.match(html, /aria-label="Back to groups"/);
   assert.match(html, /Meeting at 10 on Saturday\./);
 });
 

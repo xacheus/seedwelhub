@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Icon, { ICON_NAMES } from '../Icon';
 
 // ---------------------------------------------------------------------------
 // A tiny anchored popup used by the chat header's ⋮ menu and each message's
@@ -96,8 +97,10 @@ export default function ChatMenu({ open, onClose, anchorRef, align = 'right', ch
   );
 }
 
-/** One row inside a ChatMenu. */
+/** One row inside a ChatMenu. `icon` is either an Icon registry name (SVG,
+ *  the design-system default) or a legacy emoji glyph. */
 export function ChatMenuItem({ icon, label, onClick, danger, disabled, hint }) {
+  const svg = icon && ICON_NAMES.includes(icon);
   return (
     <button
       type="button"
@@ -106,7 +109,11 @@ export function ChatMenuItem({ icon, label, onClick, danger, disabled, hint }) {
       onClick={onClick}
       disabled={disabled}
     >
-      {icon && <span className="chat-menu__icon" aria-hidden="true">{icon}</span>}
+      {icon && (
+        <span className="chat-menu__icon" aria-hidden="true">
+          {svg ? <Icon name={icon} size={17} /> : icon}
+        </span>
+      )}
       <span className="chat-menu__label">{label}</span>
       {hint && <span className="chat-menu__hint">{hint}</span>}
     </button>

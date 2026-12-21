@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import Avatar from '../Avatar';
 import Drawer from '../Drawer';
+import Icon from '../Icon';
 import Spinner from '../Spinner';
 import ChatHeader from './ChatHeader';
 import MessageList from './MessageList';
@@ -87,6 +88,7 @@ import {
   typingNames as typingNamesUtil,
   conversationContext,
 } from '../../utils/chat';
+import { relativeTime } from '../../utils/format';
 
 // ---------------------------------------------------------------------------
 // ChatWorkspace — the fixed messaging surface shared by direct conversations
@@ -169,7 +171,6 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   // a stale "at bottom" assumption while the thread is still positioning.
   const [listSettled, setListSettled] = useState(false);
   const [lightbox, setLightbox] = useState(null);
-  const [call, setCall] = useState(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -470,7 +471,9 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       ? ''
       : onlineUids.includes(otherId)
         ? 'Online'
-        : 'Offline'
+        : meta?.presence?.[otherId]
+          ? `Last seen ${relativeTime(meta.presence[otherId])}`
+          : 'Offline'
     : `${meta?.memberCount || members.length} members${onlineUids.length ? ` · ${onlineUids.length} online` : ''}`;
 
   const canSend = isMember && !blockedByMe && !blockedByOther && user
@@ -1137,13 +1140,13 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
   // ============================================================================
   const headerMenuItems = useMemo(() => {
     const items = [
-      { icon: '🔍', label: 'Search', onClick: () => setPanel('search') },
-      { icon: '🖼️', label: 'Media & files', onClick: () => setPanel('media') },
-      { icon: '★', label: 'Starred messages', onClick: () => setPanel('starred') },
-      { icon: '📌', label: 'Pinned messages', onClick: () => setPanel('pinned') },
-      { icon: '🔔', label: 'Notifications', onClick: () => setPanel('settings') },
+      { icon: 'search', label: 'Search', onClick: () => setPanel('search') },
+      { icon: 'image', label: 'Media & files', onClick: () => setPanel('media') },
+      { icon: 'star', label: 'Starred messages', onClick: () => setPanel('starred') },
+      { icon: 'pin', label: 'Pinned messages', onClick: () => setPanel('pinned') },
+      { icon: 'bell', label: 'Notifications', onClick: () => setPanel('settings') },
       {
-        icon: muted ? '🔕' : '🔔',
+        icon: muted ? 'bellOff' : 'bell',
         label: muted ? 'Unmute conversation' : 'Mute conversation',
         onClick: toggleMute,
       },
@@ -1151,31 +1154,31 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
     ];
     if (direct) {
       items.push(
-        { icon: '🚫', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock, danger: !blockedByMe },
-        { icon: '🧹', label: 'Clear conversation', onClick: () => setConfirmState({ kind: 'clear' }), danger: true },
-        { icon: '🚩', label: 'Report', onClick: () => setReportState({ target: 'conversation' }), danger: true },
-        { icon: '⚙️', label: 'Conversation settings', onClick: () => setPanel('settings') }
+        { icon: 'ban', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock, danger: !blockedByMe },
+        { icon: 'trash', label: 'Clear conversation', onClick: () => setConfirmState({ kind: 'clear' }), danger: true },
+        { icon: 'flag', label: 'Report', onClick: () => setReportState({ target: 'conversation' }), danger: true },
+        { icon: 'settings', label: 'Conversation settings', onClick: () => setPanel('settings') }
       );
     } else {
       items.push(
-        { icon: 'ℹ️', label: 'Group info', onClick: () => setPanel('info') },
+        { icon: 'info', label: 'Group info', onClick: () => setPanel('info') },
         // Edit Group — admin-only entries. Regular members still see the group
         // information (name, photo, description) but not these controls.
         ...(viewerIsAdmin
           ? [
-              { icon: '✏️', label: 'Edit Group', onClick: () => setPanel('settings') },
-              { icon: '🖼️', label: 'Change Group Photo', onClick: () => setPhotoEditorOpen(true) },
-              { icon: '📝', label: 'Edit Description', onClick: () => setPanel('settings') },
+              { icon: 'edit', label: 'Edit Group', onClick: () => setPanel('settings') },
+              { icon: 'image', label: 'Change Group Photo', onClick: () => setPhotoEditorOpen(true) },
+              { icon: 'edit', label: 'Edit Description', onClick: () => setPanel('settings') },
             ]
           : []),
-        { icon: '👥', label: viewerIsAdmin ? `Manage Members (${members.length})` : `Members (${members.length})`, onClick: () => setPanel('members') },
-        { icon: '➕', label: 'Add members', onClick: () => setPanel('members'), disabled: !viewerIsAdmin },
-        { icon: '🔔', label: 'Group notification settings', onClick: () => setPanel('settings') },
-        { icon: '⚙️', label: 'Group settings', onClick: () => setPanel('settings'), disabled: !viewerIsAdmin },
-        { icon: '📢', label: 'Group announcement', onClick: () => setPanel('settings'), disabled: !viewerIsAdmin },
-        { icon: '🛡️', label: 'Group permissions', onClick: () => setPanel('settings'), disabled: !viewerIsAdmin },
-        { icon: '🚪', label: 'Leave group', onClick: handleLeaveGroup, danger: true },
-        { icon: '🚩', label: 'Report group', onClick: () => setReportState({ target: 'group' }), danger: true }
+        { icon: 'users', label: viewerIsAdmin ? `Manage Members (${members.length})` : `Members (${members.length})`, onClick: () => setPanel('members') },
+        { icon: 'plus', label: 'Add members', onClick: () => setPanel('members'), disabled: !viewerIsAdmin },
+        { icon: 'bell', label: 'Group notification settings', onClick: () => setPanel('settings') },
+        { icon: 'settings', label: 'Group settings', onClick: () => setPanel('settings'), disabled: !viewerIsAdmin },
+        { icon: 'info', label: 'Group announcement', onClick: () => setPanel('settings'), disabled: !viewerIsAdmin },
+        { icon: 'shield', label: 'Group permissions', onClick: () => setPanel('settings'), disabled: !viewerIsAdmin },
+        { icon: 'logout', label: 'Leave group', onClick: handleLeaveGroup, danger: true },
+        { icon: 'flag', label: 'Report group', onClick: () => setReportState({ target: 'group' }), danger: true }
       );
     }
     return items;
@@ -1245,7 +1248,14 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
             rows={
               direct
                 ? [
-                    { label: 'Status', value: onlineUids.includes(otherId) ? '🟢 Online' : '⚪ Offline' },
+                    {
+                      label: 'Status',
+                      value: onlineUids.includes(otherId)
+                        ? 'Online'
+                        : meta?.presence?.[otherId]
+                          ? `Last seen ${relativeTime(meta.presence[otherId])}`
+                          : 'Offline',
+                    },
                     { label: 'Muted', value: muted ? 'Yes' : 'No' },
                     { label: 'Messages', value: String(messages.length) },
                     { label: 'Media', value: `${media.length} photos/videos · ${files.length} documents` },
@@ -1261,12 +1271,12 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
             actions={
               direct
                 ? [
-                    { icon: '🖼️', label: 'Media & files', onClick: () => setPanel('media') },
-                    { icon: '🚫', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock },
+                    { icon: 'image', label: 'Media & files', onClick: () => setPanel('media') },
+                    { icon: 'ban', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock },
                   ]
                 : isMember
-                  ? [{ icon: '👥', label: 'View members', onClick: () => setPanel('members') }]
-                  : [{ icon: '➕', label: 'Join group', onClick: handleJoinGroup, primary: true, disabled: busy }]
+                  ? [{ icon: 'users', label: 'View members', onClick: () => setPanel('members') }]
+                  : [{ icon: 'plus', label: 'Join group', onClick: handleJoinGroup, primary: true, disabled: busy }]
             }
           >
             {direct && context && (
@@ -1331,14 +1341,14 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
               title="Conversation settings"
               avatarSrc={avatarSrc}
               rows={[
-                { label: 'Notifications', value: muted ? '🔕 Muted' : '🔔 On' },
+                { label: 'Notifications', value: muted ? 'Muted' : 'On' },
                 { label: 'Blocked', value: blockedByMe ? 'Yes' : 'No' },
                 { label: 'Messages', value: String(messages.length) },
               ]}
               actions={[
-                { icon: muted ? '🔔' : '🔕', label: muted ? 'Unmute notifications' : 'Mute notifications', onClick: toggleMute },
-                { icon: '🚫', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock },
-                { icon: '🚩', label: 'Report conversation', onClick: () => setReportState({ target: 'conversation' }), danger: true },
+                { icon: muted ? 'bell' : 'bellOff', label: muted ? 'Unmute notifications' : 'Mute notifications', onClick: toggleMute },
+                { icon: 'ban', label: blockedByMe ? 'Unblock user' : 'Block user', onClick: toggleBlock },
+                { icon: 'flag', label: 'Report conversation', onClick: () => setReportState({ target: 'conversation' }), danger: true },
               ]}
             >
               <div className="chat-aside__actions">
@@ -1388,7 +1398,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
     return (
       <div className="chat-app chat-app--state">
         <div className="chat-state">
-          <span aria-hidden="true">💬</span>
+          <span className="chat-state__icon" aria-hidden="true"><Icon name="chat" size={40} /></span>
           <h3>Conversation not found</h3>
           <p>This conversation does not exist or was removed.</p>
           <Link className="btn btn--primary" to={direct ? '/messages' : '/groups'}>
@@ -1402,7 +1412,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
     return (
       <div className="chat-app chat-app--state">
         <div className="chat-state">
-          <span aria-hidden="true">⚠️</span>
+          <span className="chat-state__icon chat-state__icon--warn" aria-hidden="true"><Icon name="alert" size={40} /></span>
           <h3>Could not load the chat</h3>
           <p>{metaError}</p>
           <button type="button" className="btn btn--secondary" onClick={() => poll()}>
@@ -1426,12 +1436,12 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         muted={muted}
         pinnedMessage={latestPinned}
         menuItems={headerMenuItems}
+        backLabel={direct ? 'Back to conversations' : 'Back to groups'}
+        drawerLabel={direct ? 'All conversations' : 'All groups'}
+        onBack={() => navigate(direct ? '/messages' : '/groups')}
         onOpenMenuDrawer={openDrawer}
         onOpenInfo={() => setPanel('info')}
         onToggleMute={toggleMute}
-        onStartCall={() =>
-          showToast('Voice and video calls are not available yet — this release keeps calls disabled rather than pretending they connect.', 'info')
-        }
         onUnpin={() => latestPinned && handlePin(latestPinned, false)}
         onJumpToMessage={jumpToMessage}
       />
@@ -1439,7 +1449,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       {/* Group announcements banner */}
       {announcement && (
         <div className="chat-announcement" role="status">
-          <span aria-hidden="true">📢</span>
+          <span className="chat-announcement__icon" aria-hidden="true"><Icon name="info" size={16} /></span>
           <p>{announcement.text}</p>
           <button type="button" onClick={() => setAnnouncementHidden(true)} aria-label="Hide announcement">
             ✕
@@ -1450,7 +1460,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       {/* Block / join banners */}
       {direct && (blockedByMe || blockedByOther) && (
         <div className="chat-banner chat-banner--warning">
-          <span aria-hidden="true">🚫</span>
+          <span aria-hidden="true"><Icon name="ban" size={16} /></span>
           <p>
             {blockedByMe
               ? 'You blocked this user. They cannot message you until you unblock.'
@@ -1465,7 +1475,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       )}
       {!direct && !isMember && (
         <div className="chat-banner chat-banner--join">
-          <span aria-hidden="true">👥</span>
+          <span aria-hidden="true"><Icon name="users" size={16} /></span>
           <p>You are viewing this group as a guest.</p>
           <button type="button" className="btn btn--primary btn--sm" onClick={handleJoinGroup} disabled={busy}>
             {busy ? <Spinner size="sm" /> : 'Join group'}
@@ -1531,10 +1541,14 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
         onMessageVisible={() => setNewCount(0)}
       />
 
-      {/* "↓ N new messages" — never yank the reader to the bottom */}
+      {/* "↓ Latest" pill — never yank the reader to the bottom while they are
+          browsing older messages; it appears whenever the view is away from the
+          newest message and counts arrivals that land below the viewport. */}
       {!atBottom && (
         <button type="button" className="chat-jump-latest" onClick={jumpToLatest} aria-live="polite">
-          {newCount > 0 ? `↓ ${newCount} new message${newCount === 1 ? '' : 's'}` : '↓ Latest'}
+          {newCount > 0
+            ? `↓ Latest · ${newCount} new message${newCount === 1 ? '' : 's'}`
+            : '↓ Latest'}
         </button>
       )}
 
@@ -1712,7 +1726,7 @@ function DangerButtonFlow({ label, confirmBody, confirmLabel, onConfirm, busy })
   }
   return (
     <button type="button" className="btn btn--danger-outline btn--sm" onClick={() => setArming(true)}>
-      🧹 {label}
+      {label}
     </button>
   );
 }

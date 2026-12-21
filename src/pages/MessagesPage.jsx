@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import Spinner from '../components/Spinner';
 import Avatar from '../components/Avatar';
+import Icon from '../components/Icon';
 import { EmptyState, ErrorState } from '../components/PageState';
 import useAsync from '../hooks/useAsync';
 import {
@@ -216,17 +217,29 @@ export default function MessagesPage() {
                       {online && <i className="chat-list__online" title="Online" />}
                     </span>
                     <div className="chat-list__item-body">
-                      <div className="chat-list__item-name">
-                        {otherName(conv)}
-                        {muted && <span className="chat-list__flag" title="Muted">🔕</span>}
-                        {blocked && <span className="chat-list__flag" title="Blocked">🚫</span>}
-                        {archived && <span className="chat-list__flag" title="Archived">🗄️</span>}
+                      <div className="chat-list__item-top">
+                        <span className="chat-list__item-name">{otherName(conv)}</span>
+                        {muted && (
+                          <span className="chat-list__flag" title="Muted" aria-label="Muted">
+                            <Icon name="bellOff" size={13} />
+                          </span>
+                        )}
+                        {blocked && (
+                          <span className="chat-list__flag" title="Blocked" aria-label="Blocked">
+                            <Icon name="ban" size={13} />
+                          </span>
+                        )}
+                        {archived && (
+                          <span className="chat-list__flag" title="Archived" aria-label="Archived">
+                            <Icon name="archive" size={13} />
+                          </span>
+                        )}
+                        {conv.lastMessageAt && (
+                          <span className="chat-list__item-time">{relativeTime(conv.lastMessageAt)}</span>
+                        )}
                       </div>
                       <div className="chat-list__item-preview">
                         {previewFor(conv) || 'No messages yet'}
-                        {previewFor(conv) && (
-                          <span className="text-muted"> · {relativeTime(conv.lastMessageAt)}</span>
-                        )}
                       </div>
                       {listing?.name && (
                         <div className="chat-list__item-context">
@@ -270,7 +283,7 @@ export default function MessagesPage() {
                         title={archived ? 'Move back to inbox' : 'Archive'}
                         onClick={() => handleArchive(conv, !archived)}
                       >
-                        {archived ? '↩︎' : '🗄️'}
+                        <Icon name={archived ? 'arrowLeft' : 'archive'} size={17} />
                       </button>
                       <button
                         type="button"
@@ -280,7 +293,7 @@ export default function MessagesPage() {
                         title="Remove from your view"
                         onClick={() => setConfirmId(conv.id)}
                       >
-                        🗑️
+                        <Icon name="trash" size={17} />
                       </button>
                     </div>
                   )}

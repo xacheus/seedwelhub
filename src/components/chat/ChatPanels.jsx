@@ -3,8 +3,17 @@ import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import Spinner from '../Spinner';
 import Image from '../Image';
+import Icon, { ICON_NAMES } from '../Icon';
 import ChatVideo from './ChatVideo';
 import { REPORT_REASONS, formatBytes, messagePreview, messageTime } from '../../utils/chat';
+
+// Panel action icons follow the design system: an Icon registry name renders
+// the SVG, a legacy emoji glyph passes through as text.
+function actionIcon(icon) {
+  if (!icon) return null;
+  if (ICON_NAMES.includes(icon)) return <Icon name={icon} size={15} />;
+  return `${icon} `;
+}
 
 // ---------------------------------------------------------------------------
 // Side panels for the chat workspace: in-conversation search, media & files,
@@ -170,7 +179,7 @@ export function InfoPanel({
                 onClick={action.onClick}
                 disabled={action.disabled}
               >
-                {action.icon ? `${action.icon} ` : ''}{action.label}
+                {actionIcon(action.icon)}{action.label}
               </button>
             )
           )}
@@ -205,7 +214,7 @@ export function DangerAction({ icon, label, confirmLabel = 'Are you sure?', onCo
       onClick={() => setArming(true)}
       disabled={disabled}
     >
-      {icon ? `${icon} ` : ''}{label}
+      {actionIcon(icon)}{label}
     </button>
   );
 }
@@ -599,7 +608,7 @@ export function MembersPanel({
 
       <div className="chat-aside__actions chat-aside__actions--stack">
         <DangerAction
-          icon="🚪"
+          icon="logout"
           label="Leave group"
           confirmLabel="Leave this group?"
           onConfirm={onLeave}

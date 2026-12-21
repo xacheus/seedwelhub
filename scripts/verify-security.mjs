@@ -154,4 +154,39 @@ await check('ordinary group updates require membership', () => {
   assert.match(rules, /request\.resource\.data\.role == 'member'[\s\S]*?request\.resource\.data\.status == 'active'/);
 });
 
+console.log('\nFIRESTORE-BASED ADMIN ROLE PROTECTION');
+await check('admin is read from the caller Firestore users document', () => {
+  assert.match(rules, /function userRole\(uid\)[\s\S]*?documents\/users\/\$\(uid\)[\s\S]*?\.data\.role/);
+  assert.match(rules, /function isAdmin\(\)[\s\S]*?userRole\(request\.auth\.uid\) == 'admin'/);
+});
+await check('users cannot create themselves as admin or modify their role later', () => {
+  assert.match(rules, /match \/users\/\{uid\} \{[\s\S]*?allow create: if isOwner\(uid\) && request\.resource\.data\.role == 'user';/);
+  assert.match(rules, /allow update: if isAdmin\(\)[\s\S]*?isOwner\(uid\)[\s\S]*?affectedKeys\(\)\.hasAny\(\['role', 'accountStatus'\]\)/);
+});
+await check('direct admin routes require live Firestore role AND server authorization', async () => {
+  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const endpoint = await readFile(new URL('../api/admin-access.js', import.meta.url), 'utf8');
+  assert.match(app, /if \(!isAdmin \|\| !serverAllowed\)/);
+  assert.match(app, /fetch\(`\$\{apiOrigin\}\/api\/admin-access`/);
+  assert.match(endpoint, /verifyCaller\(request, getAdminAuth\)/);
+  assert.match(endpoint, /collection\('users'\)\.doc\(caller\.uid\)\.get\(\)/);
+  assert.match(endpoint, /profile\.data\(\)\?\.role !== 'admin'/);
+  assert.match(endpoint, /sendJson\(response, 403/);
+});
+await check('buyer, seller and admin profile navigation matches account capabilities', async () => {
+  const { profileTabsFor } = await import('../src/utils/profileNavigation.js');
+  const buyer = profileTabsFor({ isSeller: false, isAdmin: false }).map((tab) => tab.label);
+  const seller = profileTabsFor({ isSeller: true, isAdmin: false }).map((tab) => tab.label);
+  const admin = profileTabsFor({ isSeller: true, isAdmin: true });
+  assert.ok(buyer.includes('My Orders') && buyer.includes('My Reviews'));
+  assert.ok(!buyer.includes('My Products') && !buyer.includes('Business Information') && !buyer.includes('Admin'));
+  assert.ok(seller.includes('My Products') && seller.includes('My Services') && seller.includes('Business Information'));
+  assert.ok(!seller.includes('Admin'));
+  assert.ok(admin.some((tab) => tab.label === 'Admin' && tab.to === '/admin'));
+  assert.ok(admin.some((tab) => tab.label === 'Overview'));
+  const profile = await readFile(new URL('../src/pages/ProfilePage.jsx', import.meta.url), 'utf8');
+  assert.match(profile, /onClick=\{\(\) => tab\.admin \? navigate\(tab\.to\)/);
+  assert.match(profile, /isVerifiedSeller && <Badge tone="success">✓ Verified seller<\/Badge>/);
+});
+
 console.log(`\n${passed} assertions passed.`);

@@ -40,12 +40,13 @@ check('application surfaces allow long content and flex/grid regions to shrink w
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /\.admin-content\s*\{[^}]*min-width:\s*0/);
 });
-check('notification dropdown is centred and viewport-bounded on mobile, bell-anchored on desktop', () => {
-  // Mobile-first base: fixed, centred on the screen, sized to the viewport
-  // with a cap, so it can never overflow the left/right edges on a phone.
-  assert.match(css, /\.notif-pop\s*\{[^}]*position:\s*fixed[^}]*left:\s*50%[^}]*transform:\s*translateX\(-50%\)[^}]*width:\s*calc\(100vw - 24px\)[^}]*max-width:\s*400px/);
-  // Desktop: anchored below the bell, right-aligned, without overflowing.
-  assert.match(css, /@media \(min-width: 641px\)\s*\{[^}]*\.notif-pop\s*\{[^}]*position:\s*absolute[^}]*right:\s*0[^}]*transform:\s*none/);
+check('notification dropdown is portalled outside the header and clamped to the viewport', () => {
+  assert.match(bell, /createPortal\([\s\S]*document\.body/);
+  assert.match(bell, /window\.innerWidth <= 640 \? 400 : 360/);
+  assert.match(bell, /\(viewportWidth - width\) \/ 2/);
+  assert.match(bell, /Math\.min\(Math\.max\(12, bellRect\.right - width\), viewportWidth - width - 12\)/);
+  assert.match(css, /\.notif-pop\s*\{[^}]*position:\s*fixed[^}]*width:\s*min\(400px, calc\(100vw - 24px\)\)[^}]*max-width:\s*calc\(100vw - 24px\)/);
+  assert.match(bell, /header\?\.getBoundingClientRect\(\)\.bottom[\s\S]*\+ 10/);
 });
 check('notification list scrolls internally and long notification text wraps instead of overflowing', () => {
   assert.match(css, /\.notif-pop__list\s*\{[^}]*overflow-y:\s*auto[^}]*overscroll-behavior:\s*contain/);

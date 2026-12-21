@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { notificationIcon, notificationRoute } from '../../navigation/notificationRoutes';
@@ -9,13 +10,56 @@ import { relativeTime } from '../../utils/format';
 export default function NotificationBell() {
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
+  const [panelPosition, setPanelPosition] = useState(null);
   const wrapRef = useRef(null);
+  const panelRef = useRef(null);
   const navigate = useNavigate();
+
+  // The popover is portalled to <body>, avoiding the sticky header's
+  // backdrop-filter containing block and any clipping/stacking from header
+  // ancestors. Calculate its viewport position from the bell on wider screens;
+  // on phones, centre it while keeping a 12px gutter on both sides.
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelPosition(null);
+      return undefined;
+    }
+
+    const updatePosition = () => {
+      const bell = wrapRef.current?.querySelector('.header-icon-btn');
+      const header = wrapRef.current?.closest('.site-header');
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const viewportHeight = window.visualViewport?.height || window.innerHeight;
+      const width = Math.max(0, Math.min(window.innerWidth <= 640 ? 400 : 360, viewportWidth - 24));
+      const top = Math.max(0, (header?.getBoundingClientRect().bottom ?? 0) + 10);
+      const bellRect = bell?.getBoundingClientRect();
+      const left = window.innerWidth <= 640 || !bellRect
+        ? (viewportWidth - width) / 2
+        : Math.min(Math.max(12, bellRect.right - width), viewportWidth - width - 12);
+      const maxHeight = Math.max(0, viewportHeight - top - 12);
+
+      setPanelPosition({ top, left: Math.max(12, left), width, maxHeight });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    window.visualViewport?.addEventListener('resize', updatePosition);
+    window.visualViewport?.addEventListener('scroll', updatePosition);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.visualViewport?.removeEventListener('resize', updatePosition);
+      window.visualViewport?.removeEventListener('scroll', updatePosition);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
     const handleClick = (event) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target)) setOpen(false);
+      const insideBell = wrapRef.current?.contains(event.target);
+      const insidePanel = panelRef.current?.contains(event.target);
+      if (!insideBell && !insidePanel) setOpen(false);
     };
     const handleKey = (event) => {
       if (event.key === 'Escape') setOpen(false);
@@ -52,8 +96,18 @@ export default function NotificationBell() {
         )}
       </button>
 
-      {open && (
-        <div className="notif-pop" role="menu">
+      {open && panelPosition && createPortal(
+        <div
+          ref={panelRef}
+          className="notif-pop"
+          style={{
+            top: `${panelPosition.top}px`,
+            left: `${panelPosition.left}px`,
+            width: `${panelPosition.width}px`,
+            maxHeight: `${panelPosition.maxHeight}px`,
+          }}
+          role="menu"
+        >
           <div className="notif-pop__head">
             <span>Notifications</span>
             {unreadCount > 0 && (
@@ -92,7 +146,8 @@ export default function NotificationBell() {
           <Link to="/notifications" className="notif-pop__all" onClick={() => setOpen(false)}>
             View all notifications
           </Link>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

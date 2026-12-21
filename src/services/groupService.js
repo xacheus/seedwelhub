@@ -22,7 +22,7 @@ export function getGroup(id) {
 }
 
 export function getGroupsForUser(uid) {
-  return queryOnce(MEMBERS, [where('uid', '==', uid)], { orderBy: ['createdAt', 'desc'] });
+  return queryOnce(MEMBERS, [where('uid', '==', uid)], { orderBy: ['createdAt', 'desc'], limit: 100 });
 }
 
 /**
@@ -32,12 +32,13 @@ export function getGroupsForUser(uid) {
  * through getGroupsForUser — callers merge the two results.
  */
 export function getGroupsWhereMember(uid) {
-  return queryOnce(GROUPS, [where('memberIds', 'array-contains', uid)]);
+  return queryOnce(GROUPS, [where('memberIds', 'array-contains', uid)], { orderBy: ['createdAt', 'desc'], limit: 100 });
 }
 
 export function getPublicGroups() {
   return queryOnce(GROUPS, [where('visibility', '==', 'public')], {
     orderBy: ['createdAt', 'desc'],
+    limit: 60,
   });
 }
 
@@ -105,7 +106,7 @@ export async function leaveGroup(groupId, uid) {
 }
 
 export function getGroupMembers(groupId) {
-  return queryOnce(MEMBERS, [where('groupId', '==', groupId), where('status', '==', 'active')]);
+  return queryOnce(MEMBERS, [where('groupId', '==', groupId), where('status', '==', 'active')], { limit: 200 });
 }
 
 // ---------------------------------------------------------------------------
@@ -283,9 +284,16 @@ export async function setMemberGroupMuted(memberDoc, muted) {
  * locally and keep the newest `count` messages. A server-side orderBy next to
  * the groupId filter would require a composite index.
  */
-export async function getGroupMessages(groupId, count = 200) {
-  const messages = await queryOnce(MESSAGES, [where('groupId', '==', groupId)]);
-  return sortByTimestamp(messages, 'createdAt', 'asc').slice(-count);
+export async function getGroupMessages(groupId, count = 100) {
+  const target = Math.max(1, Math.floor(Number(count) || 100));
+  const windowSize = Math.min(1000, Math.max(200, target * 3));
+  const messages = await queryOnce(MESSAGES, [where('groupId', '==', groupId)], {
+    orderBy: ['createdAt', 'asc'],
+    limit: target,
+    window: windowSize,
+    tail: true,
+  });
+  return sortByTimestamp(messages, 'createdAt', 'asc').slice(-target);
 }
 
 export async function sendGroupMessage({

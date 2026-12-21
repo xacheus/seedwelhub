@@ -12,12 +12,14 @@ export function getInventoryItem(id) {
 export function getInventoryByBusiness(businessId) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 200,
   });
 }
 
 export function getInventoryByOwner(ownerId) {
   return queryOnce(COL, [where('ownerId', '==', ownerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 200,
   });
 }
 

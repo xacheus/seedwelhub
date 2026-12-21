@@ -37,18 +37,21 @@ export function getPaymentProof(id) {
 export function getProofsByOrder(orderId) {
   return queryOnce(COL, [where('orderId', '==', orderId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 20,
   });
 }
 
-export function getProofsByBuyer(buyerId) {
+export function getProofsByBuyer(buyerId, count = 50) {
   return queryOnce(COL, [where('buyerId', '==', buyerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 50)),
   });
 }
 
-export function getProofsByBusiness(businessId) {
+export function getProofsByBusiness(businessId, count = 50) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 50)),
   });
 }
 
@@ -56,14 +59,14 @@ export function getPendingProofsForBusiness(businessId) {
   return queryOnce(
     COL,
     [where('businessId', '==', businessId), where('status', '==', PROOF_STATUS.SUBMITTED)],
-    { orderBy: ['createdAt', 'desc'] }
+    { orderBy: ['createdAt', 'desc'], limit: 50 }
   );
 }
 
 export async function getAllPendingProofs() {
   const statuses = [PROOF_STATUS.SUBMITTED, PROOF_STATUS.UNDER_REVIEW, PROOF_STATUS.MORE_INFO];
   const groups = await Promise.all(statuses.map((status) =>
-    queryOnce(COL, [where('status', '==', status)], { orderBy: ['createdAt', 'desc'] })
+    queryOnce(COL, [where('status', '==', status)], { orderBy: ['createdAt', 'desc'], limit: 50 })
   ));
   return groups.flat().sort((a, b) => {
     const millis = (value) => value?.toMillis?.() ??

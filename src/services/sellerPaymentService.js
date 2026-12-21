@@ -19,6 +19,7 @@ const COL = COLLECTIONS.PAYMENT_METHODS;
 export function getSellerPaymentMethods(businessId) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'asc'],
+    limit: 50,
   });
 }
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ProductCard from '../components/ProductCard';
 import PromoCountdown from '../components/PromoCountdown';
+import { cloudinaryUrl, cloudinarySrcSet } from '../utils/media';
 import Spinner from '../components/Spinner';
 import { EmptyState, ErrorState } from '../components/PageState';
 import useAsync from '../hooks/useAsync';
@@ -86,7 +87,7 @@ export default function DealsPage() {
               <div key={promo.id} className="promo-card">
                 {promo.image && (
                   <div className="promo-card__media">
-                    <img src={promo.image} alt="" loading="lazy" decoding="async" />
+                    <img src={cloudinaryUrl(promo.image, { preset: 'card' })} srcSet={cloudinarySrcSet(promo.image, { preset: 'card' })} sizes="(max-width: 640px) 92vw, 33vw" alt="" loading="lazy" decoding="async" />
                     <span className="promo-card__flag">−{promo.discountPercent}%</span>
                   </div>
                 )}

@@ -9,29 +9,37 @@ import {
   getDocs,
   getCountFromServer,
   query,
-  where,
   orderBy,
   limit,
-  startAfter,
   serverTimestamp,
   onSnapshot,
 } from '../firebase/firestore';
 import { db } from '../firebase/firestore';
 import { timestampMillis } from '../utils/format';
+import { planQuery, planSubscription } from '../utils/queryPlan';
+import { queryCache } from '../utils/queryCache';
 
 // Shared helpers used by the per-entity services so Firestore access stays in
 // one place instead of being scattered through components.
 //
-// IMPORTANT — index-free querying:
-// A Firestore query that combines an equality filter (where) with an orderBy on
-// a different field requires a *composite* index for that collection/field
-// pair. On a project without those manually created indexes the query fails at
-// runtime with `failed-precondition` ("The query requires an index"), which is
-// what broke the seller dashboard, messages-adjacent pages and most list
-// screens. To keep the app working with zero console setup, any query that has
-// filters is executed with the filters only, then ordered and limited
-// client-side. Unfiltered queries keep the server-side orderBy/limit because
-// single-field indexes are automatic.
+// IMPORTANT — bounded + index-free querying:
+// 1. We NEVER download a whole collection or whole category to sort/slice on a
+//    phone, and we NEVER combine `where` filters with an extra-field server
+//    `orderBy` that would require an un-deployed composite index (which fails in
+//    real Firestore with `failed-precondition`).
+// 2. Unfiltered reads use single-field `orderBy` + server `limit` (covered by
+//    Firestore's automatic single-field indexes).
+// 3. Filtered reads run on the server with `where` + `limit(window)` ONLY (no
+//    server `orderBy` alongside `where`), over a bounded window (~100–300 docs,
+//    ~100 default for sorted slices; `limit(N)` directly when no sort is asked),
+//    then sort with `timestampMillis` and slice locally. This window is a
+//    bounded window of matches — documented as such, never whole-collection.
+// 4. Public read helpers opt into `queryOnce` TTL caching (`cache: true` +
+//    primitive `cacheKey`) or `windowedSearch`'s short-lived raw window cache.
+//    Reads NEVER cache failures, bypass on `force`, and local writes through
+//    `createDoc`/`saveDoc`/`patchDoc`/`removeDoc` invalidate that collection.
+//    Exact totals use `countDocuments` (aggregation `getCountFromServer` with NO
+//    `limit`).
 
 export function col(name) {
   return collection(db, name);
@@ -41,9 +49,8 @@ export function docRef(name, id) {
   return doc(db, name, id);
 }
 
-// Firestore aggregation counts return an exact collection total without
-// downloading every listing document to the browser. This powers the public
-// marketplace figures on the homepage.
+// Firestore aggregation counts return exact totals without downloading
+// documents. Deliberately UN-`limit`ed (limits would shrink the counted count).
 export async function countDocuments(name, constraints = []) {
   const ref = col(name);
   const target = constraints.length ? query(ref, ...constraints) : ref;
@@ -65,227 +72,227 @@ function normalizeOrderBy(option) {
   return [field, dir === 'asc' ? 'asc' : 'desc'];
 }
 
-function isTimestampLike(value) {
-  return (
-    Boolean(value) &&
-    (typeof value.toMillis === 'function' ||
-      typeof value.toDate === 'function' ||
-      typeof value?.seconds === 'number' ||
-      value instanceof Date)
-  );
-}
-
-// Orders documents client-side. Handles Firestore Timestamps (and serialized
-// timestamps) as well as plain numbers/strings.
+// Orders documents client-side via timestampMillis for time fields (Firestore
+// Timestamps, serialized {seconds,nanoseconds}, Dates, epoch ms, ISO strings)
+// and plain comparable values for non-time fields (e.g. category `name`).
 function sortDocs(docs, field, direction) {
   const multiplier = direction === 'asc' ? 1 : -1;
+  const timeField = String(field).endsWith('At') || String(field).endsWith('Date');
   return [...docs].sort((a, b) => {
     const av = a?.[field];
     const bv = b?.[field];
-    if (isTimestampLike(av) || isTimestampLike(bv)) {
+    if (timeField) {
       return (timestampMillis(av) - timestampMillis(bv)) * multiplier;
     }
     if (av === bv) return 0;
     if (av === null || av === undefined) return -multiplier;
     if (bv === null || bv === undefined) return multiplier;
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * multiplier;
     return (av < bv ? -1 : 1) * multiplier;
   });
 }
 
-export async function createDoc(name, data, id = null) {
-  const payload = { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
-  if (id) {
-    await setDoc(docRef(name, id), payload);
-    return { id, ...payload };
+export function invalidateCollection(name) {
+  queryCache.invalidateTag(name);
+  if (name === 'products' || name === 'businesses' || name === 'services') {
+    queryCache.invalidateTag('marketplace-stats');
   }
-  const ref = await addDoc(col(name), payload);
-  return { id: ref.id, ...payload };
 }
 
-export async function getById(name, id) {
-  const snap = await getDoc(docRef(name, id));
-  if (!snap.exists()) return null;
-  return { id: snap.id, ...snap.data() };
+export function clearQueryCache() {
+  queryCache.clear();
+  inFlightReads.clear();
+}
+
+export async function createDoc(name, data, id = null) {
+  const payload = { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  let result;
+  if (id) {
+    await setDoc(docRef(name, id), payload);
+    result = { id, ...payload };
+  } else {
+    const ref = await addDoc(col(name), payload);
+    result = { id: ref.id, ...payload };
+  }
+  invalidateCollection(name);
+  return result;
+}
+
+// Unconditional in-flight dedupe: concurrent identical reads share ONE
+// Firestore request, and the entry is ALWAYS removed on settle (never a
+// lasting cache). Safe alongside tests that mutate mock stores directly.
+const inFlightReads = new Map();
+const constraintIds = new WeakMap();
+let nextConstraintId = 1;
+
+function constraintToken(value, depth = 0) {
+  if (value === null || value === undefined) return String(value);
+  const t = typeof value;
+  if (t === 'string' || t === 'number' || t === 'boolean') return JSON.stringify(value);
+  if (t !== 'object') return String(value);
+  if (value instanceof Date) return `date:${value.getTime()}`;
+  if (typeof value.toMillis === 'function' && !('__c' in value)) {
+    try {
+      return `ms:${value.toMillis()}`;
+    } catch {
+      // fall through to identity token
+    }
+  }
+  if (value.__c === 'where') {
+    return `w:${value.field}:${value.op}:${constraintToken(value.value, depth + 1)}`;
+  }
+  if (Array.isArray(value)) {
+    if (depth > 4) return `arr:${value.length}`;
+    return `[${value.map((v) => constraintToken(v, depth + 1)).join(',')}]`;
+  }
+  if (!constraintIds.has(value)) constraintIds.set(value, nextConstraintId++);
+  return `ref:${constraintIds.get(value)}`;
+}
+
+function readKey(name, constraints, options, plan) {
+  if (options.cacheKey !== undefined) return `explicit:${String(options.cacheKey)}`;
+  const parts = constraints.map((c) => constraintToken(c)).sort();
+  const ord = options.orderBy ? String(options.orderBy) : 'none';
+  return `${name}|${parts.join(',')}|${ord}|${plan.serverLimit}|${options.limit || 0}|${options.unbounded ? 'u' : ''}`;
+}
+
+function dedupeInFlight(key, fetcher) {
+  const running = inFlightReads.get(key);
+  if (running) return running;
+  const p = Promise.resolve()
+    .then(fetcher)
+    .finally(() => {
+      if (inFlightReads.get(key) === p) inFlightReads.delete(key);
+    });
+  inFlightReads.set(key, p);
+  return p;
+}
+
+export function getById(name, id) {
+  if (id === null || id === undefined) return Promise.resolve(null);
+  return dedupeInFlight(`get:${name}:${id}`, async () => {
+    const snap = await getDoc(docRef(name, id));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() };
+  });
 }
 
 export async function saveDoc(name, id, data) {
   const payload = { ...data, updatedAt: serverTimestamp() };
   await setDoc(docRef(name, id), payload, { merge: true });
+  invalidateCollection(name);
   return { id, ...payload };
 }
 
 export async function patchDoc(name, id, data) {
   const payload = { ...data, updatedAt: serverTimestamp() };
   await updateDoc(docRef(name, id), payload);
+  invalidateCollection(name);
   return { id, ...payload };
 }
 
 export async function removeDoc(name, id) {
   await deleteDoc(docRef(name, id));
+  invalidateCollection(name);
   return id;
 }
 
-export async function listAll(name, options = {}) {
-  const ref = col(name);
-  const whereConstraints = options.where || [];
-  const order = normalizeOrderBy(options.orderBy);
-
-  // No filters: single-field indexes cover orderBy + limit server-side.
-  if (!whereConstraints.length) {
-    let constraints = [];
-    if (order) constraints.push(orderBy(order[0], order[1]));
-    if (options.limit) constraints.push(limit(options.limit));
-    const snap = await getDocs(constraints.length ? query(ref, ...constraints) : ref);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  }
-
-  // With filters: avoid the composite index by ordering client-side. A limit
-  // without an orderBy is safe server-side (no index needed), so it is only
-  // pulled client-side when it must apply after the local sort.
-  const serverConstraints = [...whereConstraints];
-  if (options.limit && !order) serverConstraints.push(limit(options.limit));
-  const snap = await getDocs(query(ref, ...serverConstraints));
-  let docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  if (order) {
-    docs = sortDocs(docs, order[0], order[1]);
-    if (options.limit) docs = docs.slice(0, options.limit);
-  }
-  return docs;
-}
-
 export async function queryOnce(name, constraints = [], options = {}) {
-  const ref = col(name);
+  const filters = Array.isArray(constraints) ? constraints : [];
   const order = normalizeOrderBy(options.orderBy);
+  const plan = planQuery({
+    hasFilters: filters.length > 0,
+    order,
+    limit: options.limit,
+    window: options.window ?? options.scanLimit ?? null,
+    unbounded: options.unbounded === true,
+    defaultLimit: options.defaultLimit || undefined,
+  });
 
-  // No filters: single-field indexes cover orderBy + limit server-side.
-  if (!constraints.length) {
-    let all = [];
-    if (order) all.push(orderBy(order[0], order[1]));
-    if (options.limit) all.push(limit(options.limit));
-    const snap = await getDocs(all.length ? query(ref, ...all) : ref);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const ref = col(name);
+  const fetcher = async () => {
+    // `plan.serverOrder` is only non-null for UNFILTERED queries (single-field
+    // index). Filtered queries never send `orderBy` to the server, so they need
+    // zero composite indexes and are still server-bounded via `limit`.
+    const serverClauses = [...filters];
+    if (plan.serverOrder) {
+      serverClauses.push(orderBy(plan.serverOrder[0], plan.serverOrder[1]));
+    }
+    if (plan.serverLimit != null) {
+      serverClauses.push(limit(plan.serverLimit));
+    }
+
+    const snap = await getDocs(query(ref, ...serverClauses));
+    let docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (plan.clientSort) {
+      docs = sortDocs(docs, plan.clientSort[0], plan.clientSort[1]);
+    }
+    if (plan.sliceLimit) {
+      docs = options.tail === true ? docs.slice(-plan.sliceLimit) : docs.slice(0, plan.sliceLimit);
+    }
+    return docs;
+  };
+
+  const canCache = options.cache === true || options.ttl != null;
+  const forceFresh = options.force === true || options.refresh === true;
+  if (!canCache) {
+    if (forceFresh) return fetcher();
+    return dedupeInFlight(`q:${name}:${readKey(name, filters, options, plan)}`, fetcher);
   }
 
-  // With filters: a server-side orderBy on another field would require a
-  // composite index, so the ordering happens locally instead. A limit without
-  // an orderBy stays server-side (single-field indexes are enough).
-  const serverConstraints = [...constraints];
-  if (options.limit && !order) serverConstraints.push(limit(options.limit));
-  const snap = await getDocs(query(ref, ...serverConstraints));
-  let docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  if (order) {
-    docs = sortDocs(docs, order[0], order[1]);
-    if (options.limit) docs = docs.slice(0, options.limit);
-  }
-  return docs;
+  const cacheId = readKey(name, filters, { ...options, orderBy: order }, plan);
+  return queryCache.read(
+    `qo:${name}:${cacheId}`,
+    {
+      ttl: options.ttl ?? 30000,
+      tag: name,
+      force: forceFresh,
+    },
+    fetcher
+  );
 }
 
-export function subscribe(name, constraints = [], { onData, onError }) {
-  const ref = col(name);
-  const snap = onSnapshot(query(ref, ...constraints), {
-    next: (s) =>
-      onData(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
-    error: (err) => onError && onError(err),
-  });
-  return snap;
+export async function listAll(name, options = {}) {
+  return queryOnce(name, options.where || [], options);
+}
+
+// Realtime subscription bounded on the server with `limit` (no server orderBy
+// next to filters -> index-free; callers pass limit with equality filters and
+// we sort client-side). Uses (query, next, error) callback form so it works in
+// both the real SDK and the test mock.
+export function subscribe(name, constraints = [], { onData, onError, orderBy: orderOpt = null, limit: limitOpt = null } = {}) {
+  const plan = planSubscription({ limit: limitOpt });
+  const order = normalizeOrderBy(orderOpt);
+  const serverClauses = [...(constraints || []), limit(plan.serverLimit)];
+  const q = query(col(name), ...serverClauses);
+
+  const handleNext = (s) => {
+    let docs = (s?.docs || []).map((d) => ({ id: d.id, ...d.data() }));
+    if (order) docs = sortDocs(docs, order[0], order[1]);
+    if (plan.sliceLimit) docs = docs.slice(0, plan.sliceLimit);
+    if (onData) onData(docs);
+  };
+  const handleError = (err) => {
+    if (onError) onError(err);
+  };
+
+  try {
+    return onSnapshot(q, handleNext, handleError);
+  } catch (err) {
+    handleError(err);
+    return () => {};
+  }
 }
 
 export function subscribeDoc(name, id, { onData, onError }) {
-  return onSnapshot(docRef(name, id), {
-    next: (s) => onData(s.exists() ? { id: s.id, ...s.data() } : null),
-    error: (err) => onError && onError(err),
-  });
-}
-
-// Cursor (key-set) pagination. Returns documents plus a cursor that can be
-// passed as `cursor` to fetch the next page.
-//
-// Unfiltered pages use real key-set pagination server-side (single-field
-// index). Filtered pages avoid the composite index by fetching the filtered
-// set, ordering client-side and paginating by numeric offset.
-export async function pageQuery(name, constraints = [], options = {}) {
-  const order = normalizeOrderBy(options.orderBy) || ['createdAt', 'desc'];
-  const pageSize = options.pageSize || 12;
-  const cursor = options.cursor || null;
-  const ref = col(name);
-
-  if (!constraints.length) {
-    const all = [orderBy(order[0], order[1]), limit(pageSize)];
-    const snap = await getDocs(
-      cursor ? query(ref, ...all, startAfter(cursor)) : query(ref, ...all)
+  try {
+    return onSnapshot(
+      docRef(name, id),
+      (s) => onData(s.exists() ? { id: s.id, ...s.data() } : null),
+      onError
     );
-    const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    return {
-      docs,
-      nextCursor:
-        snap.docs.length === pageSize ? snap.docs[snap.docs.length - 1] : null,
-      done: snap.docs.length < pageSize,
-    };
+  } catch (err) {
+    if (onError) onError(err);
+    return () => {};
   }
-
-  const snap = await getDocs(query(ref, ...constraints));
-  const sorted = sortDocs(
-    snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-    order[0],
-    order[1]
-  );
-  const offset = typeof cursor === 'number' && cursor > 0 ? cursor : 0;
-  const page = sorted.slice(offset, offset + pageSize);
-  const next = offset + page.length;
-  return {
-    docs: page,
-    nextCursor: page.length === pageSize && next < sorted.length ? next : null,
-    done: next >= sorted.length,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Windowed search pagination.
-//
-// Firestore has no full-text index. `windowedSearch` walks a collection in
-// bounded windows ordered by `createdAt` (a real Firestore index) and applies
-// the caller's `matches` predicate to each document. Cursors are `createdAt`
-// field values (`startAfter` accepts them for an `orderBy('createdAt')`
-// query), so a page stops mid-window without losing matches — the next call
-// resumes exactly after the last returned document. Unlike a "latest N docs"
-// scan, older documents stay reachable, and every request reads at most
-// `maxScan` documents.
-// ---------------------------------------------------------------------------
-export async function windowedSearch(name, matches, { cursor = null, pageSize = 12, maxScan = 300, order = ['createdAt', 'desc'] } = {}) {
-  const items = [];
-  let scanned = 0;
-  let exhausted = false;
-  let lastCursor = cursor;
-  while (items.length < pageSize && scanned < maxScan && !exhausted) {
-    const clauses = [orderBy(order[0], order[1]), limit(50)];
-    if (lastCursor !== null && lastCursor !== undefined) clauses.push(startAfter(lastCursor));
-    // eslint-disable-next-line no-await-in-loop
-    const snap = await getDocs(query(col(name), ...clauses));
-    const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    scanned += docs.length;
-    exhausted = docs.length < 50;
-    let stoppedEarly = false;
-    for (const entry of docs) {
-      if (matches(entry)) {
-        items.push(entry);
-        lastCursor = entry[order[0]];
-        if (items.length >= pageSize) {
-          stoppedEarly = true;
-          break;
-        }
-      }
-    }
-    if (!stoppedEarly && docs.length) {
-      // Whole window consumed — resume after its last document. (When we
-      // stopped early the cursor already sits on the last returned match so
-      // nothing between it and the window end is lost.)
-      lastCursor = docs[docs.length - 1][order[0]];
-    }
-  }
-  return {
-    items,
-    nextCursor: scanned ? lastCursor : cursor,
-    done: exhausted && items.length < pageSize,
-    scanned,
-  };
 }

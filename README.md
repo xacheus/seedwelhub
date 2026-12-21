@@ -211,6 +211,109 @@ awaiting verification and verified sellers, so existing customers are never
 sent back to Sign Up. Everything is responsive without horizontal overflow;
 the categories and featured sections below the hero are untouched.
 
+### Delivery sizing, low-data mode, mobile home & pre-upload compression
+
+- **Cloudinary presets (`src/utils/media.js`):** normal delivery presets are
+  `card 400` (~400px), `detail 800` (~800px), `preview 1200` (~1200px) and
+  `avatar 200` (~200px) with `f_auto,q_auto`. Non-Cloudinary URLs and already
+  transformed `/f_auto` URLs pass through untouched.
+- **Low-data mode** (Settings → Privacy toggle, or the browser's Save-Data flag):
+  - `cloudinaryUrl` in low-data mode uses `q_auto:low` and caps widths: `card`,
+    `detail` and `preview` at **400px** (`w_400`, even for `preview`/`detail`),
+    and `avatar` at **≤200px** (default 96px, explicit `width` capped at 200).
+  - `cloudinarySrcSet` in low-data mode also shrinks its width list — it never
+    emits `w_800` or `w_1200` candidates (`<=400` for card/detail/preview,
+    `<=200` for avatars).
+  - Explicit choice beats Save-Data: `setLowDataMode(true)` stores `'1'` (always
+    on); `setLowDataMode(false)` stores `'0'` (always **off**, even when
+    `navigator.connection.saveData` is true); deleting the key follows
+    Save-Data again. Toggle changes dispatch `seedwel:lowdatachange` via
+    `subscribeLowData` so mounted `Image`s and chat videos update live.
+  - `<Image>` defaults to lazy loading (`loading="lazy"`) and `decoding="async"`;
+    `priority` is reserved for above-the-fold images (`priority` on product
+    detail's main image, lazy `card` thumbnails).
+  - `ImageLightbox` serves the stage photo at `preview` preset (`<=400px` in
+    low-data) and thumbnails at `width: 120` card transforms.
+  - Seller promo banners in `BannerCarousel` (Cloudinary uploads often missing
+    `imageSmall`) go through Cloudinary `detail` transforms instead of raw
+    originals (local bundled brand slides keep their exact `imageSmall 960w` /
+    `image 1600w` srcSet). Seller promo `<img>` cards on HomePage and DealsPage
+    use `cloudinaryUrl(..., { preset: 'card' })` + lazy loading.
+  - Chat `<video>` bubbles (`ChatVideo`) use `preload={lowData ? 'none' : 'metadata'}`
+    so opening a thread in low-data mode never preloads video bytes.
+- **Mobile home (≤640px — the exact breakpoint where `src/index.css` hides
+  `.hero .banner-carousel`, `.hero__stats` and `.home-secondary-section`):**
+  `HomePage` tracks `matchMedia('(max-width: 640px)')` (initialised synchronously
+  on the client, default `false` for SSR so server markup is unchanged). On
+  mobile viewports it:
+  - **Skips** `getActiveBanners(4)` (hero carousel promos) and does not mount
+    `BannerCarousel` (so its local hero WebP photos never download on a phone).
+  - **Skips** `getLatestServices(8)` (Popular services `.home-secondary-section`).
+  - **Skips** `getMarketplaceStats()` (three count aggregations used only by
+    `.hero__stats`) and does not mount the CSS-hidden `LogoMarquee` strip.
+  - **Still fetches** the visible mobile sections: Best Deals product rail
+    (`getLatestProducts(24)` on mobile vs `48` on desktop + shared promotions for
+    promo pricing), New Arrivals (`sections.newest` from that same product read)
+    and Featured businesses (`getFeaturedBusinesses(6)` via
+    `where('isFeatured','==',true)`). It never deletes hero text from SSR.
+- **Storefront (`BusinessDetailPage`):** products and services tabs are capped at
+  36 items (`getProductsByBusiness(id, 36)` / `getServicesByBusiness(id, 36)`),
+  reviews are fetched **only when `tab === 'reviews'`**, and the header stars and
+  review count read `business.rating` / `business.reviewCount` (maintained by
+  `recomputeAggregates`). Seller Dashboard and PromotionsTab call the same
+  service functions without a count and keep their larger default of 150 items.
+- **Client-side image compression before upload (`src/cloudinary/upload.js`):**
+  `uploadToCloudinary` compresses large raster images when `resourceType ===
+  'image'` (both auto-validated and explicit `resourceType: 'image'` uploads):
+  `shouldCompressImage` only selects `image/jpeg`, `image/png` and `image/webp`
+  files of **≥400 KB** (`MIN_COMPRESS_BYTES`), skipping small images, GIF
+  (preserves animation), SVG, HEIC, videos and documents. Compression downscales
+  to a maximum long edge of **1600px** (`computeTargetSize`, never upscales) and
+  encodes WebP at **quality ~0.78** (`COMPRESS_QUALITY`, JPEG fallback when a
+  browser cannot encode WebP), using `createImageBitmap` (or `<img>`) + canvas
+  `toBlob`. Any decode/canvas/API failure — or a result larger than the original —
+  **silently uploads the original file**. Validation of the original file via
+  `validateUploadFile` (10MB image / 80MB video caps and allowed types) still
+  runs unchanged before compression for uploads without explicit
+  `resourceType`, and **no `folder` field** is ever added to `FormData` (the
+  unsigned Cloudinary preset has no folders).
+- **`index.html` connection budget:** `<link rel="preconnect">` is limited to
+  **two** high-traffic origins only — `https://firestore.googleapis.com` and
+  `https://res.cloudinary.com` — while `firebase.googleapis.com`,
+  `identitytoolkit.googleapis.com`, `www.gstatic.com` and `api.cloudinary.com`
+  use cheap `dns-prefetch` instead of opening five TLS sockets at startup.
+
+### One service worker for push and caching (`public/firebase-messaging-sw.js`)
+
+Only **one** service worker is registered (at `/firebase-messaging-sw.js`, served
+`no-store`/`no-cache` via `vercel.json`). It keeps the FCM compat `importScripts`,
+`firebase.initializeApp` and `firebase.messaging()` so push delivery is
+untouched, and it does NOT register competing `notificationclick`/`push`
+listeners. It does not call `showNotification` inside `onBackgroundMessage` for
+`notification`-bearing payloads (FCM's compat SDK already displays those once —
+doing both caused duplicate notifications); only rare pure `data`-only pushes
+get a fallback notification, which embeds `FCM_MSG.fcmOptions.link` so FCM's own
+click handler focuses/opens it on our origin. `server/pushService.js` now builds
+`webpush.fcmOptions.link` from a sanitised same-origin target (`pushTargetPath` /
+`pushTargetLink` honouring `data.url`, `orderId`, conversation/product/business
+IDs and type, never external or `/api/` URLs) instead of hard-coding `/messages`
+on `seedwelhub.vercel.app` for every push.
+
+The same worker adds conservative runtime caching with named caches
+(`seedwel-shell-v2`, `seedwel-static-v2`, `seedwel-media-v2`):
+- Precached app shell + network-first navigations with cached `index.html` / `/`
+  offline fallback when offline.
+- Cache-first (with age budget — **not** background revalidation, which costs
+  extra data) for hashed `/assets/*` bundles (120 entries / 30 days) and
+  Cloudinary `/image/` deliveries (120 entries / 7 days) — only HTTP 200 `ok`
+  responses are cached.
+- Only old `seedwel-*` caches are deleted on `activate` (unrelated caches and
+  Firebase SDK storage are never deleted).
+- Never intercepts or caches: non-`GET` requests, `/api/` endpoints, Firestore,
+  Identity Toolkit, FCM, requests with an `Authorization` header, or videos.
+  All work lives in the same root-scoped worker as FCM, so it never conflicts
+  with push notifications.
+
 ---
 
 ## Opening titles (the app intro)
@@ -416,24 +519,81 @@ Firestore only serves a `where` filter combined with an `orderBy` on a different
 field if a matching **composite index** exists for that collection/field pair.
 Missing indexes used to break the seller dashboard, groups, notifications and
 most list screens with a `failed-precondition` ("The query requires an index")
-error.
+error. On metered mobile data, downloading whole collections and sorting on a
+phone also burned mobile bundles and made list screens slow.
 
-The app now avoids composite indexes entirely. The shared query helpers in
-`src/services/_base.js` (`queryOnce`, `listAll`, `pageQuery`) apply this policy
-automatically:
+The app now avoids both problems — **bounded AND index-free** — via pure
+`src/utils/queryPlan.js` and the shared helpers in `src/services/_base.js`
+(`queryOnce`, `listAll`, `subscribe`):
 
-- **Unfiltered queries** keep `orderBy` + `limit` server-side — single-field
-  indexes are automatic in Firestore.
-- **Filtered queries** are sent with the `where` filters only, then ordered and
-  limited **client-side** (a `limit` without an `orderBy` stays server-side).
-- **Filtered pagination** (marketplace category filter) fetches the filtered set,
-  sorts locally and pages by numeric offset; unfiltered pagination keeps real
-  key-set (`startAfter`) pagination.
+- **Unfiltered queries** (`constraints.length === 0`) MAY use single-field
+  `orderBy` + server `limit` — Firestore creates single-field indexes
+  automatically. Callers that omit `limit` still get a bounded default limit
+  (200, max 500), never an unbounded full-collection download.
+- **Filtered queries** (`where` equality, `array-contains` or single-field range
+  filters) NEVER send an extra-field server `orderBy`. When a sort or `limit` is
+  requested they run with `where` + a bounded **server `limit` window**
+  (`Math.min(300, Math.max(100, limit * 3))`, or ~200 when no `limit` was given),
+  then sort locally with `timestampMillis` and slice to `options.limit`. Plain
+  filtered reads with no sort (and `limit: 1` existence checks) send `limit`
+  directly on the server.
+- **Bounded-window approximation caveat (important to understand):** when a
+  filtered query carries only `where` constraints and no server `orderBy`,
+  Firestore returns matching documents in its default (document-ID) order —
+  except single-field inequality filters (e.g. `endAt > now`), where Firestore
+  applies implicit order on the inequality field. Because we sort and slice
+  locally inside that bounded window, a filtered, locally sorted list is a
+  **bounded-window approximation** of the global newest/top N: if a filter
+  matches far more documents than the window size (e.g. 5,000 products in one
+  category and a 200-doc window), items outside the fetched window are not seen
+  by that read, so it is not guaranteed to be the global latest N. Unfiltered
+  lists (`orderBy('createdAt')` + `limit` on the server), featured items queried
+  with `where('isFeatured', '==', true)`, active promotions queried with
+  `where('endAt', '>', now)` and windowed search (which walks `createdAt` windows
+  via single-field index) are unaffected.
+- **Pagination (`src/services/_pagination.js` `pageQuery`):** unfiltered
+  `marketplaceProducts` uses real key-set (`startAfter`) pagination with server
+  `limit(pageSize)` on the automatic single-field `createdAt` index (~12 docs
+  read per page). Category/business filtered `marketplaceProducts` reads a
+  bounded ~120-doc window once, caches it in memory briefly (~15s) and pages over
+  that window by numeric offset returning `{ docs, nextCursor, done }` — "Load
+  more" pages through an already-downloaded bounded window instead of re-fetching
+  a whole category.
+- **Windowed search (`src/services/_windowedSearch.js`, lazy-loaded on demand):**
+  `searchProductsPage` / `searchServicesPage` / `searchBusinessesPage` walk
+  single-field `createdAt` windows (no `where` on the server → no composite
+  index), apply the search term **and** `category` filter inside `matches`
+  **before** slicing `pageSize`, respect a scan budget (≤300 docs by default per
+  call) and cursor-paginate (`nextCursor`/`done`). Raw fetched windows (independent
+  of the search word) are kept in memory for ~20s so typing another letter or
+  switching category reuses windows already downloaded. Search helpers skip
+  eagerly bundling their walker into initial JS (`import('./_windowedSearch')`).
+- **Uncapped exceptions — only true aggregates/counts:** exact totals use
+  `countDocuments` (`getCountFromServer` aggregation, NEVER given a `limit`) and
+  `reviewService.recomputeAggregates` uses explicit `{ unbounded: true }` on
+  `queryOnce` (still NO server `orderBy`) so `rating`/`reviewCount` averages are
+  computed over **all** of an item's reviews, not a default window.
 
-No console index setup is needed — deploy and everything works. If you later
-prefer server-side ordering at scale, you can create composite indexes in the
-Firebase console (Firestore → Indexes) and the helpers will still work; they are
-an optimization boundary, not a correctness one.
+### In-flight deduplication and opt-in TTL read cache (`src/utils/queryCache.js`)
+
+- **Pure in-memory only:** `queryCache` is a short-lived `Map` in JS memory. It
+  never writes query results to `localStorage` or IndexedDB.
+- **In-flight dedupe on every read-once (`queryOnce`, `getById`, `listAll`):**
+  concurrent identical reads share ONE promise, and the in-flight map is cleared
+  as soon as that promise settles — it is **not** a lasting cache.
+- **TTL caching is opt-in only (`cache: true` + `ttl`/`cacheKey`, not default):**
+  enabled only on public home rails and public stats — latest products/services,
+  featured products, category rails, featured businesses (`isFeatured == true`),
+  categories, active banner pool and `getMarketplaceStats` — so repeat visits
+  don't re-download identical rails. `options.force === true` (or `refresh`)
+  bypasses it.
+- **Failures are never cached** (a rejected request is removed from the cache
+  immediately so retry always hits the network), and local writes via
+  `createDoc`/`saveDoc`/`patchDoc`/`removeDoc` invalidate that collection's cached
+  entries (plus marketplace stats for product/business/service writes).
+
+No console index setup is needed — deploy and everything works.
+`npm run verify` includes `scripts/verify-lowdata.mjs` covering all of these rules.
 
 ---
 
@@ -443,9 +603,11 @@ an optimization boundary, not a correctness one.
   downloaded the first time a user generates a PDF.
 - Collections are created only as required by implemented features.
 - No Supabase, no second database, no Cloudinary folders.
-- PWA install metadata lives in `public/manifest.json`. Push delivery still
-  uses `public/firebase-messaging-sw.js` (no competing offline SW is registered,
-  so we never break FCM background messages).
+- PWA install metadata lives in `public/manifest.json`. Push delivery AND
+  bounded shell/static/image caching share the single
+  `public/firebase-messaging-sw.js` (no competing second SW is registered).
+  `npm run verify` runs `scripts/verify-lowdata.mjs` (FLOW_SUITES) alongside all
+  the earlier suites.
 - Security headers (nosniff, Referrer-Policy, frame denial, HSTS, Permissions-Policy)
   are set in `vercel.json` and mirrored in `firebase.json` for Hosting.
 

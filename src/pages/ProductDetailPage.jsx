@@ -182,7 +182,7 @@ export default function ProductDetailPage() {
                 onClick={() => setLightboxOpen(true)}
                 aria-label="Open full-screen image viewer"
               >
-                <Image src={currentImage} alt={product.name} />
+                <Image src={currentImage} alt={product.name} preset="detail" priority />
                 <span className="gallery__zoom-hint" aria-hidden="true">🔍 Tap to enlarge</span>
               </button>
               {images.length > 1 && (
@@ -194,7 +194,7 @@ export default function ProductDetailPage() {
                       className={`gallery__thumb ${i === activeImage ? 'active' : ''}`}
                       onClick={() => setActiveImage(i)}
                     >
-                      <Image src={img} alt={`${product.name} ${i + 1}`} />
+                      <Image src={img} alt={`${product.name} ${i + 1}`} preset="card" />
                     </button>
                   ))}
                 </div>

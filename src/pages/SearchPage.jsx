@@ -86,10 +86,14 @@ export default function SearchPage() {
     setLoading(true);
     setError('');
     try {
+      // Pass `category` into the windowed search itself so category matching
+      // happens BEFORE slicing `pageSize` (otherwise a page of 12 general
+      // matches might only have 1 item of the chosen category).
+      const categoryOpt = categoryFilter || undefined;
       const [products, services, businesses] = await Promise.all([
-        searchProductsPage(q, { pageSize: 12 }),
-        searchServicesPage(q, { pageSize: 12 }),
-        searchBusinessesPage(q, { pageSize: 12 }),
+        searchProductsPage(q, { pageSize: 12, category: categoryOpt }),
+        searchServicesPage(q, { pageSize: 12, category: categoryOpt }),
+        searchBusinessesPage(q, { pageSize: 12, category: categoryOpt }),
       ]);
       setResults({
         products: applyCategory(products.items, categoryFilter),
@@ -115,7 +119,7 @@ export default function SearchPage() {
       const q = debouncedQuery.trim();
       const fetchKind = async (fn, key) => {
         if (cursors[key] === null) return null;
-        const page = await fn(q, { cursor: cursors[key], pageSize: 12 });
+        const page = await fn(q, { cursor: cursors[key], pageSize: 12, category: category || undefined });
         return { key, page };
       };
       const pages = (

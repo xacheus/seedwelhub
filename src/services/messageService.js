@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, queryOnce } from './_base';
+import { createDoc, getById, patchDoc, queryOnce, subscribe as baseSubscribe } from './_base';
 import {
   arrayRemove,
   arrayUnion,
@@ -114,24 +114,36 @@ export async function findOrCreateConversation(userA, userB, { product = null, m
  * this centrally (filter server-side, order client-side); these wrappers keep
  * the inbox and thread behaviour explicit.
  */
-export async function getConversationsForUser(uid) {
+export async function getConversationsForUser(uid, count = 50) {
   return queryOnce(CONVERSATIONS, [
     where('participantIds', 'array-contains', uid),
-  ], { orderBy: ['lastMessageAt', 'desc'] });
+  ], { orderBy: ['lastMessageAt', 'desc'], limit: Math.min(100, Math.max(1, Number(count) || 50)) });
 }
 
 /**
  * Sorting before slicing keeps the newest messages visible even when a
  * conversation has more than the display limit.
  */
-export async function getMessages(conversationId, count = 200, viewerId = null) {
+export async function getMessages(conversationId, count = 100, viewerId = null) {
+  const target = Math.max(1, Math.floor(Number(count) || 100));
+  const windowSize = target > 200
+    ? Math.min(10000, target * 2)
+    : Math.min(500, Math.max(200, target * 3));
+  // Server-bounded `where(conversationId) + limit(windowSize)` with NO server
+  // `orderBy` (index-free), client sorted ascending and sliced to the latest
+  // `count` messages.
   const messages = await queryOnce(MESSAGES, [
     where('conversationId', '==', conversationId),
-  ], { orderBy: ['createdAt', 'asc'] });
+  ], {
+    orderBy: ['createdAt', 'asc'],
+    limit: target,
+    window: windowSize,
+    tail: true,
+  });
   const visible = viewerId
     ? messages.filter((message) => !(message.deletedFor || []).includes(viewerId))
     : messages;
-  return visible.slice(-count);
+  return visible.slice(-target);
 }
 
 /**
@@ -147,31 +159,27 @@ export async function getMessages(conversationId, count = 200, viewerId = null) 
  * @returns {Function} unsubscribe
  */
 export function watchMessages(conversationId, { limit: max = 100, viewerId = null } = {}, onUpdate, onError = null) {
-  let unsubscribe = () => {};
-  try {
-    const bounded = query(
-      collection(db, MESSAGES),
-      where('conversationId', '==', conversationId),
-      orderBy('createdAt', 'desc'),
-      firestoreLimit(Math.max(1, Math.min(500, max)))
-    );
-    unsubscribe = onSnapshot(
-      bounded,
-      (snapshot) => {
-        const rows = (snapshot?.docs || []).map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
-        // Oldest-first, same as getMessages.
-        rows.reverse();
+  const cap = Math.max(1, Math.min(300, Math.floor(Number(max) || 100)));
+  // Index-free bounded realtime subscription: `where(conversationId)` + server
+  // `limit` window (~100 docs) sorted locally newest-first then reversed so the
+  // chat renders oldest-first (same order as `getMessages`). No server-side
+  // `orderBy` next to `where`, so zero composite index dependency.
+  return baseSubscribe(
+    MESSAGES,
+    [where('conversationId', '==', conversationId)],
+    {
+      orderBy: ['createdAt', 'desc'],
+      limit: cap,
+      onData: (rows) => {
+        const oldestFirst = [...(rows || [])].reverse();
         const visible = viewerId
-          ? rows.filter((message) => !(message.deletedFor || []).includes(viewerId))
-          : rows;
+          ? oldestFirst.filter((message) => !(message.deletedFor || []).includes(viewerId))
+          : oldestFirst;
         onUpdate(visible);
       },
-      (error) => (onError ? onError(error) : null)
-    );
-  } catch (error) {
-    if (onError) onError(error);
-  }
-  return unsubscribe;
+      onError: (error) => (onError ? onError(error) : null),
+    }
+  );
 }
 
 /**
@@ -180,16 +188,18 @@ export function watchMessages(conversationId, { limit: max = 100, viewerId = nul
  * this index-free and consistent with `getMessages`.
  */
 export async function getOlderMessages(conversationId, beforeMessage, count = 50, viewerId = null) {
+  const pageSize = Math.max(1, Math.floor(Number(count) || 50));
+  const windowSize = Math.min(2000, Math.max(300, pageSize * 5));
   const all = await queryOnce(MESSAGES, [
     where('conversationId', '==', conversationId),
-  ], { orderBy: ['createdAt', 'asc'] });
+  ], { orderBy: ['createdAt', 'asc'], window: windowSize });
   const visible = viewerId
     ? all.filter((message) => !(message.deletedFor || []).includes(viewerId))
     : all;
   const anchorId = beforeMessage?.id;
   const anchorIndex = anchorId ? visible.findIndex((m) => m.id === anchorId) : -1;
   if (anchorIndex <= 0) return [];
-  return visible.slice(Math.max(0, anchorIndex - count), anchorIndex);
+  return visible.slice(Math.max(0, anchorIndex - pageSize), anchorIndex);
 }
 
 /** Does the thread hold messages older than the first one on screen? */

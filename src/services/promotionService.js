@@ -39,6 +39,7 @@ export async function getPromotionsByBusiness(businessId) {
   if (!businessId) return [];
   const docs = await queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
   return hydrate(docs);
 }
@@ -47,6 +48,7 @@ export async function getPromotionsByOwner(ownerId) {
   if (!ownerId) return [];
   const docs = await queryOnce(COL, [where('ownerId', '==', ownerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
   return hydrate(docs);
 }
@@ -55,12 +57,20 @@ export async function getPromotionsByOwner(ownerId) {
 // bounded by the schedule index (`endAt` in the future) instead of scanning
 // the latest 100 documents — expired promotions never match and older live
 // ones are never missed.
-export async function getActivePromotions(count = 24) {
+export async function getActivePromotions(count = 24, options = {}) {
+  // Single-field range filter (`endAt > now`) on server — NO server `orderBy`
+  // next to it (index-free!), bounded 200-doc window, then client sort by
+  // createdAt desc and slice to `count` via activePromotions(). Caching is
+  // deliberately OFF here because `endAt > new Date()` depends on wall-clock
+  // time (each second's query differs) and callers expect fresh schedules.
+  const target = Math.min(100, Math.max(1, Number(count) || 24));
   const docs = await queryOnce(COL, [where('endAt', '>', new Date())], {
     orderBy: ['createdAt', 'desc'],
     limit: 100,
+    window: 200,
+    force: options.force === true,
   });
-  return activePromotions(docs).slice(0, count);
+  return activePromotions(docs).slice(0, target);
 }
 
 // Promotions covering a single product — used by the product detail page.
@@ -149,8 +159,15 @@ export function deletePromotion(id) {
 // Promotional banners
 // ---------------------------------------------------------------------------
 
-export async function getActiveBanners(count = 6) {
-  const docs = await queryOnce(BANNERS, [], { orderBy: ['createdAt', 'desc'], limit: 50 });
+export async function getActiveBanners(count = 6, options = {}) {
+  const docs = await queryOnce(BANNERS, [], {
+    orderBy: ['createdAt', 'desc'],
+    limit: 50,
+    cache: true,
+    ttl: 30000,
+    cacheKey: ['active-banners-pool'],
+    force: options.force === true,
+  });
   // Banners share the promotion schedule semantics, so they run through the
   // same resolver — an expired banner never reaches the homepage.
   return hydrate(docs.map((b) => ({ ...b, originalPrice: b.originalPrice || 1, discountPercent: b.discountPercent || 1 })))
@@ -162,6 +179,7 @@ export function getBannersByBusiness(businessId) {
   if (!businessId) return Promise.resolve([]);
   return queryOnce(BANNERS, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
 }
 

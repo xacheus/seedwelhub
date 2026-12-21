@@ -85,7 +85,7 @@ export async function setRole(uid, role) {
 }
 
 export async function getUsersByRole(role) {
-  return queryOnce(COL, [where('role', '==', role)]);
+  return queryOnce(COL, [where('role', '==', role)], { limit: 200 });
 }
 
 export async function safeUsersByEmail(email) {

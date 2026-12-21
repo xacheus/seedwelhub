@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { cloudinaryUrl, cloudinarySrcSet, MEDIA_SIZES } from '../utils/media';
+import useLowDataMode from '../hooks/useLowDataMode';
 
 // Lazy-loading image with a graceful placeholder. Uses native loading="lazy"
 // plus an optional fade-in once the image actually loads. Cloudinary URLs are
@@ -24,6 +25,7 @@ export default function Image({
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const ref = useRef(null);
+  const lowData = useLowDataMode();
 
   useEffect(() => {
     setLoaded(false);
@@ -40,13 +42,13 @@ export default function Image({
     return <div className={`img-fallback ${className}`} role="img" aria-label={alt}>{fallback}</div>;
   }
 
-  const srcSet = cloudinarySrcSet(src, { preset });
+  const srcSet = cloudinarySrcSet(src, { preset, lowData });
 
   return (
     <div className={`img-wrap ${className}`}>
       <img
         ref={ref}
-        src={cloudinaryUrl(src, { preset })}
+        src={cloudinaryUrl(src, { preset, lowData })}
         srcSet={srcSet}
         sizes={sizes || MEDIA_SIZES[preset] || undefined}
         alt={alt}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { REAL_LOGO } from '../assets';
+import { cloudinaryUrl, cloudinarySrcSet } from '../utils/media';
 import PromoCountdown from './PromoCountdown';
 import produceMarket from '../assets/banners/produce-market-1600.webp';
 import produceMarketSmall from '../assets/banners/produce-market-960.webp';
@@ -23,8 +24,21 @@ const SWIPE_THRESHOLD_PX = 48;
 const EMPTY_BANNERS = [];
 const HERO_SIZES = '(max-width: 1280px) 100vw, 1200px';
 
+// Local bundled brand slides have a pre-generated 960px WebP and exact 1600px
+// srcSet pair — keep those exact URLs. Seller promo banners come from uploads
+// (Cloudinary) and often have no `imageSmall`, so serve them through the
+// Cloudinary `detail` transform (<=400px in low-data mode) instead of shipping
+// a full-size hero original.
+function slideSrc(slide) {
+  if (!slide?.image) return slide?.image || '';
+  if (!slide.isPromo) return slide.image;
+  return cloudinaryUrl(slide.image, { preset: 'detail' });
+}
+
 function responsiveSrcSet(slide) {
-  return slide.imageSmall ? `${slide.imageSmall} 960w, ${slide.image} 1600w` : undefined;
+  if (slide.imageSmall) return `${slide.imageSmall} 960w, ${slide.image} 1600w`;
+  if (slide.isPromo) return cloudinarySrcSet(slide.image, { preset: 'detail' });
+  return undefined;
 }
 
 // The five Seedwel Hub marketplace banners. Each one uses a real marketplace
@@ -220,7 +234,7 @@ export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
         image.srcset = srcSet;
         image.sizes = HERO_SIZES;
       }
-      image.src = nextSlide.image;
+      image.src = slideSrc(nextSlide);
     };
 
     if (typeof window.requestIdleCallback === 'function') {
@@ -367,9 +381,9 @@ export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
             <div className="banner-slide__bg" aria-hidden="true">
               {(i === index || cachedSlides.has(slide.id)) && slide.image && (
                 <img
-                  src={slide.image}
+                  src={slideSrc(slide)}
                   srcSet={responsiveSrcSet(slide)}
-                  sizes={slide.imageSmall ? HERO_SIZES : undefined}
+                  sizes={slide.imageSmall || slide.isPromo ? HERO_SIZES : undefined}
                   alt=""
                   className="banner-slide__bg-img"
                   style={{ objectPosition: slide.objectPosition }}

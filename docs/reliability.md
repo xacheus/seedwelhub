@@ -112,12 +112,100 @@ Evidence-based, in order of impact:
 
 Things explicitly checked and found **healthy** (no change needed): SPA
 fallback excludes `/api`; direct navigation and refresh of product/seller
-routes works (live-tested); `index.html` is never cached while hashed assets
-are immutable; security headers cover all routes; the FCM service worker does
-not intercept fetches and only opens same-origin notification links; Node
-version pinned consistently; admin SDK initialisation is cached
+routes works (live-tested); `index.html` is never served stale by HTTP cache
+(`no-cache, must-revalidate` in `vercel.json`); security headers cover all
+routes; the single FCM service worker only intercepts narrow GET traffic
+(app-shell navigations, hashed `/assets/*` static files and Cloudinary
+`/image/` deliveries — never `/api/`, POSTs, Firestore, Identity Toolkit or
+`Authorization` requests — see "Service worker, push and bounded Firestore
+reads" below) and notification clicks only open same-origin links via FCM's own
+handler; Node version pinned consistently; admin SDK initialisation is cached
 (`getApps()[0]`); every `api/*` handler catches failures and still answers
 JSON (or HTML share cards for `/share`).
+
+---
+
+## Service worker, push delivery and bounded Firestore reads (low-data update)
+
+### One worker at `/firebase-messaging-sw.js`
+
+There is only ONE registered service worker for scope `/` — the Firebase
+Cloud Messaging worker at `public/firebase-messaging-sw.js` — so no second
+offline/PWA worker can displace FCM's worker and silently kill push delivery.
+Its `Cache-Control` in `vercel.json` is still `no-cache` / `no-store` so updated
+workers install promptly, while `/index.html` keeps `no-cache, must-revalidate`.
+
+**Why the old push handler caused double notifications and flaky clicks:**
+1. Firebase's compat SDK (`firebase-messaging-compat.js`) already displays a
+   notification when a push arrives with a `notification` block and no tab is
+   visible. The previous `onBackgroundMessage` callback then called
+   `self.registration.showNotification(...)` a second time — every background
+   push displayed twice.
+2. The file also registered its own `notificationclick` listener while FCM's
+   compat SDK already has one (which calls `event.stopImmediatePropagation()`
+   and handles `fcmOptions.link` / focus-or-open-window).
+
+**What the worker does now (verified in `scripts/verify-lowdata.mjs` via Node `vm`):**
+- Keeps top-level `importScripts` for `firebase-app-compat.js` and
+  `firebase-messaging-compat.js` (11.0.1), `firebase.initializeApp` and
+  `firebase.messaging()`.
+- Registers **no** `push` and **no** `notificationclick` listener of its own —
+  FCM compat's listeners own push display and click focusing.
+- `messaging.onBackgroundMessage` returns immediately for `payload.notification`
+  (FCM already showed it). Only pure `data`-only background messages (which FCM
+  skips) display a single fallback notification, embedding
+  `data.FCM_MSG.fcmOptions.link` on `self.location.origin` so FCM's own click
+  listener opens/focuses it safely.
+- `server/pushService.js` (`sendPush`) now sets `webpush.fcmOptions.link` to a
+  meaningful, sanitised **same-origin absolute URL** via `pushTargetLink(data,
+  env)` (origin from `APP_PUBLIC_URL`/`SITE_URL`/`VERIFICATION_CONTINUE_URL`
+  falling back to `https://seedwelhub.vercel.app`; path from safe relative
+  `data.url`/`data.link` or derived from `orderId` → `/order/:id`, message →
+  `/messages/:id`, `productId` → `/product/:id`, etc., falling back to
+  `/notifications` — never external hosts, `//protocol-relative`, or `/api/`).
+
+### Bounded runtime caching (named caches, entry + age budgets)
+
+The worker's `fetch` listener runs a pure classifier (`classifyRequest(request,
+origin)`, also exposed on `self.SeedwelSwPolicy` for tests):
+
+| Strategy | What matches | Policy & budget |
+|---|---|---|
+| `bypass` (no `respondWith`) | All non-`GET`, `/api/*` (or `/api`), `firebase-messaging-sw.js`, `Authorization` header requests, ALL cross-origin hosts except `res.cloudinary.com` `/image/` (so Firestore, Identity Toolkit, FCM and all Google APIs go straight to network), Cloudinary `/video/` URLs, and non-asset same-origin JSON/other files | Network only — never cached or delayed |
+| `navigate` | Same-origin page navigations (not `/api`) | Network-first; on network failure falls back to `await`ed cached `/index.html` or `/` in `seedwel-shell-v2` (and finally a minimal inline offline page `Response`, never `Promise || Promise` returning `undefined`) |
+| `static` | Same-origin `/assets/*` hashed bundles and static image/font/js/css extensions | Cache-first within age budget (only HTTP `200` + `ok` cached), entry budget **120**, age budget **30 days**, expired entries re-fetched, network failure falls back to cached copy |
+| `media` | `https://res.cloudinary.com/.../image/...` GETs (already preset-sized via `cloudinaryUrl` in the app) | Cache-first within age budget (no background revalidation burst — saves mobile data!), entry budget **120**, age budget **7 days** |
+
+`activate` deletes **only** old `seedwel-*` cache names (`isOldSeedwelCache`) and
+never touches unrelated caches. Cache write errors (quota/private browsing) are
+wrapped in `try/catch` so they never break navigation or image loading.
+
+### `failed-precondition` from missing composite indexes cannot happen
+
+Firestore throws `FAILED_PRECONDITION` ("The query requires an index") when a
+query combines `where` on field A with `orderBy` on field B and no composite
+index `(A, B)` exists in `firestore.indexes.json` — and the in-memory test mock
+hides this because it sorts `where` results regardless of indexes.
+
+To prevent that failure class in production:
+- `_base` `queryOnce`/`listAll`/`subscribe` and `windowedSearch` NEVER send
+  server `orderBy` on a different field alongside `where` filters.
+- Filtered reads (`where` equality/`array-contains`/single-field range) use only
+  `where` + bounded server `limit` (100–300 doc windows for sorted slices,
+  `limit` directly for unsorted/limit-1 checks) and sort locally with
+  `timestampMillis`, then slice.
+- Only unfiltered reads use single-field `orderBy` + server `limit` (automatic
+  single-field indexes). Chat's realtime `watchMessages` also uses this
+  index-free subscription now (bounded window sorted locally, newest N reversed
+  to oldest-first) instead of depending on `messages (conversationId, createdAt)`
+  composite indexes.
+- Trade-off (documented in README): filtered locally-sorted results are a
+  **bounded-window approximation** — Firestore supplies a bounded window in
+  default doc-ID order (or single-field implicit range order for `>` filters),
+  so beyond the window size it is not guaranteed to contain the global newest N.
+  Public home rails, featured products/businesses (`isFeatured == true` filtered
+  on server) and active promotions (`endAt > now` filtered on server) still find
+  relevant items without needing composite indexes.
 
 ## Domain, DNS and SSL checklist
 

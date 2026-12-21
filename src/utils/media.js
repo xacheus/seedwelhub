@@ -10,10 +10,13 @@
 //   preview  ~1200px  lightbox / gallery previews
 //   avatar   ~200px   profile photos
 //
-// Low-data mode (Settings → Account, or `setLowDataMode(true)`) caps every
-// preset at the card width and requests `q_auto:low`, which is what keeps the
-// app usable on metered mobile connections. Non-Cloudinary URLs pass through
-// untouched — the helper never rewrites URLs it does not own.
+// Low-data mode (Settings → Privacy, or `setLowDataMode(true)`, or the browser's
+// Save-Data flag when the user hasn't explicitly opted out) requests tiny
+// `q_auto:low` renditions AND caps srcSet widths:
+//   card / detail / preview <= 400px (w_400)
+//   avatar <= 200px (default 96px)
+// Non-Cloudinary URLs pass through untouched — the helper never rewrites URLs
+// it does not own.
 // ---------------------------------------------------------------------------
 
 const PRESET_WIDTHS = {
@@ -62,23 +65,83 @@ export function getEffectiveConnectionType() {
  * Save-Data means the app automatically thins images for anyone on a capped
  * plan without them having to find the toggle — the core of "low data dependent".
  */
-export function getLowDataMode() {
-  if (isSaveDataEnabled()) return true;
+// Event emitted whenever the user toggles low-data mode so mounted <Image>s and
+// chat videos switch renditions immediately without a page reload.
+export const LOW_DATA_EVENT = 'seedwel:lowdatachange';
+export { LOW_DATA_KEY };
+
+// Fallback for environments without localStorage (SSR, jsdom-less node tests).
+let memoryOverride = null;
+
+function getStorage() {
   try {
-    return globalThis.localStorage?.getItem(LOW_DATA_KEY) === '1';
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) return globalThis.localStorage;
   } catch {
-    return false;
+    /* storage blocked (private mode / opaque origin) */
   }
+  return null;
+}
+
+/**
+ * Explicit override semantics:
+ *   stored `'1'` (or memory override `true`) -> always ON
+ *   stored `'0'` (or memory override `false`) -> always OFF, EVEN when the
+ *     browser's Save-Data header is set (explicit user choice wins)
+ *   key absent / unset -> follow `navigator.connection.saveData`
+ */
+export function getLowDataMode() {
+  const store = getStorage();
+  if (store) {
+    try {
+      const value = store.getItem(LOW_DATA_KEY);
+      if (value === '1') return true;
+      if (value === '0') return false;
+      // Key absent -> follow platform Save-Data preference.
+      return isSaveDataEnabled();
+    } catch {
+      /* storage threw — fall back to memory override */
+    }
+  }
+  if (memoryOverride !== null) return memoryOverride;
+  return isSaveDataEnabled();
 }
 
 export function setLowDataMode(on) {
+  const enabled = Boolean(on);
+  memoryOverride = enabled;
   try {
-    if (on) globalThis.localStorage?.setItem(LOW_DATA_KEY, '1');
-    else globalThis.localStorage?.removeItem(LOW_DATA_KEY);
+    const store = getStorage();
+    if (store) store.setItem(LOW_DATA_KEY, enabled ? '1' : '0');
   } catch {
-    /* storage unavailable — the flag simply stays in-memory/off */
+    /* storage unavailable — memoryOverride still honours this session */
   }
-  return Boolean(on);
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      const Ev = window.CustomEvent || globalThis.CustomEvent;
+      if (Ev) window.dispatchEvent(new Ev(LOW_DATA_EVENT, { detail: enabled }));
+    }
+  } catch {
+    /* event notification is best-effort */
+  }
+  return enabled;
+}
+
+/** Subscribe to low-data changes (local toggle or cross-tab storage event). */
+export function subscribeLowData(callback) {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const handler = () => callback(getLowDataMode());
+  const storageHandler = (event) => {
+    if (!event || event.key === LOW_DATA_KEY || event.key === null) handler();
+  };
+  window.addEventListener(LOW_DATA_EVENT, handler);
+  window.addEventListener('storage', storageHandler);
+  return () => {
+    window.removeEventListener(LOW_DATA_EVENT, handler);
+    window.removeEventListener('storage', storageHandler);
+  };
 }
 
 // Widths offered in a responsive srcSet for each preset (low → high). The
@@ -89,6 +152,14 @@ const SRCSET_WIDTHS = {
   detail: [400, 800],
   preview: [800, 1200],
   avatar: [96, 200],
+};
+
+// In low-data mode srcSet MUST actually shrink — never emit w_800 or w_1200.
+const LOW_SRCSET_WIDTHS = {
+  card: [200, 400],
+  detail: [200, 400],
+  preview: [240, 400],
+  avatar: [64, 96],
 };
 
 // Default `sizes` hints so the browser can choose correctly before layout.
@@ -126,8 +197,11 @@ export function cloudinaryUrl(url, { preset = 'card', width = null, lowData = nu
   if (/[?&]f_auto|\/f_auto|q_auto/.test(raw)) return raw;
 
   const low = lowData === null ? getLowDataMode() : Boolean(lowData);
-  let targetWidth =
-    width || (low ? PRESET_WIDTHS.card : (PRESET_WIDTHS[preset] || PRESET_WIDTHS.card));
+  const presetW = PRESET_WIDTHS[preset] || PRESET_WIDTHS.card;
+  const baseWidth = width != null && Number(width) > 0 ? Math.round(Number(width)) : (low ? (preset === 'avatar' ? 96 : 400) : presetW);
+  let targetWidth = low
+    ? Math.min(preset === 'avatar' ? 200 : 400, baseWidth)
+    : baseWidth;
 
   // Even with low-data OFF, a barely-there link (2G / slow-2G) should not pull
   // the full-width rendition — drop it to the card size so the page still loads.
@@ -151,13 +225,20 @@ export function cloudinaryUrl(url, { preset = 'card', width = null, lowData = nu
  * @param {boolean} [opts.lowData]
  * @returns {string|undefined}
  */
-export function cloudinarySrcSet(url, { preset = 'card', lowData = null } = {}) {
+export function cloudinarySrcSet(url, { preset = 'card', lowData = null, width = null } = {}) {
   const raw = String(url || '');
   if (!isCloudinary(raw)) return undefined;
   if (/[?&]f_auto|\/f_auto|q_auto/.test(raw)) return undefined;
 
   const low = lowData === null ? getLowDataMode() : Boolean(lowData);
-  const widths = SRCSET_WIDTHS[preset] || SRCSET_WIDTHS.card;
+  const cap = preset === 'avatar' ? 200 : 400;
+  let widths = low ? (LOW_SRCSET_WIDTHS[preset] || LOW_SRCSET_WIDTHS.card) : (SRCSET_WIDTHS[preset] || SRCSET_WIDTHS.card);
+  if (width != null && Number(width) > 0) {
+    const w = Math.round(Number(width));
+    const finalW = low ? Math.min(cap, w) : w;
+    widths = Array.from(new Set([Math.max(32, Math.round(finalW / 2)), finalW]))
+      .map((x) => (low ? Math.min(cap, x) : x));
+  }
   return widths
     .map((w) => {
       const u = raw.replace('/upload/', `/upload/${presetQualityTransform(w, low)}/`);

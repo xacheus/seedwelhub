@@ -7,23 +7,23 @@ import { COLLECTIONS, REPORT_STATUSES, REPORT_STATUS_LABELS } from '../utils/con
 // downloads, no full-collection scans on every dashboard load.
 
 export function getTotalUsers() {
-  return queryOnce(COLLECTIONS.USERS, []);
+  return queryOnce(COLLECTIONS.USERS, [], { orderBy: ['createdAt', 'desc'], limit: 200 });
 }
 
 export function getTotalBusinesses() {
-  return queryOnce(COLLECTIONS.BUSINESSES, []);
+  return queryOnce(COLLECTIONS.BUSINESSES, [], { orderBy: ['createdAt', 'desc'], limit: 200 });
 }
 
 export function getTotalProducts() {
-  return queryOnce(COLLECTIONS.PRODUCTS, []);
+  return queryOnce(COLLECTIONS.PRODUCTS, [], { orderBy: ['createdAt', 'desc'], limit: 200 });
 }
 
 export function getTotalOrders() {
-  return queryOnce(COLLECTIONS.ORDERS, []);
+  return queryOnce(COLLECTIONS.ORDERS, [], { orderBy: ['createdAt', 'desc'], limit: 200 });
 }
 
 export function getTotalPayments() {
-  return queryOnce(COLLECTIONS.PAYMENTS, []);
+  return queryOnce(COLLECTIONS.PAYMENTS, [], { orderBy: ['createdAt', 'desc'], limit: 200 });
 }
 
 /** Exact collection totals via Firestore aggregation (dashboard overview). */
@@ -56,6 +56,7 @@ export function getReports(count = 20) {
 export function getPendingVerifications() {
   return queryOnce(COLLECTIONS.BUSINESSES, [where('isVerified', '==', false)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
 }
 
@@ -116,6 +117,7 @@ export function getSecurityEventsForUser(uid, count = 50) {
 export function getReportsForTarget(targetId) {
   return queryOnce(COLLECTIONS.REPORTS, [where('targetId', '==', targetId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 50,
   });
 }
 
@@ -213,9 +215,9 @@ export async function getUserSecurityDossier(uid) {
       safe(queryOnce(COLLECTIONS.PAYMENTS, [where('buyerId', '==', uid)], { orderBy: ['createdAt', 'desc'], limit: 50 })),
       safe(queryOnce(COLLECTIONS.PAYMENT_PROOFS, [where('buyerId', '==', uid)], { orderBy: ['createdAt', 'desc'], limit: 50 })),
       safe(getSecurityEventsForUser(uid)),
-      safe(queryOnce(COLLECTIONS.REPORTS, [where('targetId', '==', uid)], { orderBy: ['createdAt', 'desc'] })),
+      safe(queryOnce(COLLECTIONS.REPORTS, [where('targetId', '==', uid)], { orderBy: ['createdAt', 'desc'], limit: 50 })),
       safe(getAuditLogsForTarget(`users/${uid}`)),
-      safe(queryOnce(COLLECTIONS.BUSINESSES, [where('ownerId', '==', uid)])),
+      safe(queryOnce(COLLECTIONS.BUSINESSES, [where('ownerId', '==', uid)], { orderBy: ['createdAt', 'desc'], limit: 50 })),
     ]);
 
   // Sales made by this user as a seller.

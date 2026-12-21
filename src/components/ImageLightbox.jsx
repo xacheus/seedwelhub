@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { cloudinaryUrl } from '../utils/media';
 
 /**
  * Full-screen product image viewer.
@@ -56,9 +57,11 @@ export default function ImageLightbox({ images = [], startIndex = 0, alt = '', o
 
       <div className="lightbox__stage" onClick={onClose}>
         <img
-          src={list[index]}
+          src={cloudinaryUrl(list[index], { preset: 'preview' })}
           alt={`${alt}${list.length > 1 ? ` — image ${index + 1} of ${list.length}` : ''}`}
           onClick={(e) => e.stopPropagation()}
+          loading="lazy"
+          decoding="async"
         />
       </div>
 
@@ -91,7 +94,7 @@ export default function ImageLightbox({ images = [], startIndex = 0, alt = '', o
                 aria-label={`View image ${i + 1}`}
                 aria-current={i === index ? 'true' : undefined}
               >
-                <img src={img} alt="" />
+                <img src={cloudinaryUrl(img, { preset: 'card', width: 120 })} alt="" loading="lazy" decoding="async" />
               </button>
             ))}
           </div>

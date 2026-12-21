@@ -54,11 +54,11 @@ export function getNotificationsForUser(uid, count = 100) {
   });
 }
 
-export function getUnreadNotificationsForUser(uid) {
+export function getUnreadNotificationsForUser(uid, count = 100) {
   return queryOnce(
     COL,
     [where('recipientId', '==', uid), where('read', '==', false)],
-    { orderBy: ['createdAt', 'desc'] }
+    { orderBy: ['createdAt', 'desc'], limit: Math.min(200, Math.max(1, Number(count) || 100)) }
   );
 }
 

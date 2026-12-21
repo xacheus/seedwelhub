@@ -838,19 +838,46 @@ a.card:hover {
   display: none;
 }
 
-/* ---------- Notification popover ---------- */
+/* ---------- Notification popover ----------
+   Mobile-first: the panel is fixed and centred horizontally below the
+   header, so it can never spill past the left/right edges of a small
+   screen. Anchoring it to the bell (which sits at the right edge of the
+   header, next to the account button) pushed its left edge off-screen on
+   phones, where `body { overflow-x: hidden }` then clipped the content
+   invisibly. On wider screens the panel anchors below the bell instead.
+   No ancestor of the bell (.site-header, .site-header__inner,
+   .site-header__actions) sets overflow: hidden, so nothing clips it once
+   it is sized to the viewport. */
 .notif-bell { position: relative; }
 .notif-pop {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: min(360px, calc(100vw - 24px));
+  position: fixed;
+  top: calc(var(--header-h) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100vw - 24px);
+  max-width: 400px;
+  max-height: calc(100vh - var(--header-h) - 24px);
+  max-height: calc(100dvh - var(--header-h) - 24px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
   background: #fff;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   z-index: 200;
   overflow: hidden;
+}
+@media (min-width: 641px) {
+  .notif-pop {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: auto;
+    right: 0;
+    transform: none;
+    width: 360px;
+    max-width: calc(100vw - 24px);
+  }
 }
 .notif-pop__head {
   display: flex;
@@ -862,7 +889,9 @@ a.card:hover {
   font-weight: 700;
   color: var(--navy);
   font-size: 14px;
+  flex-shrink: 0;
 }
+.notif-pop__head > span { min-width: 0; }
 .notif-pop__mark {
   background: none;
   border: none;
@@ -871,6 +900,8 @@ a.card:hover {
   font-weight: 600;
   cursor: pointer;
   padding: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .notif-pop__empty {
   margin: 0;
@@ -879,12 +910,21 @@ a.card:hover {
   color: var(--text-muted);
   font-size: 14px;
 }
-.notif-pop__list { max-height: min(60vh, 420px); overflow-y: auto; }
+.notif-pop__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
 .notif-pop__item {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   width: 100%;
+  min-width: 0;
   padding: 12px 14px;
   background: transparent;
   border: none;
@@ -898,11 +938,17 @@ a.card:hover {
 .notif-pop__item.is-unread:hover { background: #ddf0e1; }
 .notif-pop__icon { font-size: 17px; line-height: 1.3; flex-shrink: 0; }
 .notif-pop__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.notif-pop__title { font-weight: 700; font-size: 13.5px; color: var(--navy); }
+.notif-pop__title {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
 .notif-pop__msg {
   font-size: 12.5px;
   color: var(--text-muted);
   line-height: 1.45;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -917,6 +963,7 @@ a.card:hover {
   font-size: 13.5px;
   color: var(--green-dark);
   background: var(--bg);
+  flex-shrink: 0;
 }
 .notif-pop__all:hover { background: var(--bg-soft); }
 

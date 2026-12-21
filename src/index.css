@@ -3023,6 +3023,23 @@ a.card:hover {
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
 }
+.app-intro__progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0;
+  z-index: 8;
+  background: linear-gradient(90deg, #2ea043, #7ee294);
+  box-shadow: 0 0 10px 1px rgba(126, 226, 148, 0.6);
+  /* Fills across the whole intro window (LEAVE_AT→DONE_AT ≈ 3.9s) so the
+     remaining time is visible and the splash clearly feels skippable. */
+  animation: introProgress 3.9s linear forwards;
+}
+@keyframes introProgress {
+  from { width: 0; }
+  to { width: 100%; }
+}
 
 /* ---------- Animations ---------- */
 @keyframes spin {

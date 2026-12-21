@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { REAL_LOGO } from '../assets';
 
-// Short first-visit intro timeline (ms). It is shown once per tab session and
-// kept brief so it never becomes a recurring barrier to reaching the market.
-const LEAVE_AT = 760;
-const DONE_AT = 1100;
-const LEAVE_MS = DONE_AT - LEAVE_AT; // fade-out duration
+// First-visit intro timeline (ms). The CSS choreography (letterbox → "presents"
+// → logo slam + flash → SEEDWEL HUB wordmark → tagline → sparkles) completes
+// around 3.0s, so the intro must actually stay up long enough to show it. We
+// hold briefly after the tagline settles, then fade. The whole thing is
+// skippable at any instant (tap / click / key), and is bypassed entirely for
+// reduced-motion users, so the length never becomes a barrier to the market.
+// `LEAVE_MS` (fade duration) must match the `.app-intro` opacity/visibility
+// transition in index.css.
+const LEAVE_AT = 3500; // start fade-out (after the sequence has played)
+const DONE_AT = 3900; // fully gone
+const LEAVE_MS = DONE_AT - LEAVE_AT; // fade-out duration (~400ms)
 
 // Sparkle field (deterministic, so it never shifts between renders).
 const SPARKS = [
@@ -117,11 +123,15 @@ export default function AppIntro({ onDone }) {
           <em>Presents</em>
         </p>
         <div className="app-intro__logo">
-          <img loading="lazy" decoding="async" src={REAL_LOGO} alt="Seedwel Hub" draggable={false} />
+          <img loading="eager" decoding="async" fetchPriority="high" src={REAL_LOGO} alt="Seedwel Hub" draggable={false} />
         </div>
         <h1 className="app-intro__wordmark">SEEDWEL HUB</h1>
         <p className="app-intro__tagline">BUY · SELL · MANAGE · GROW</p>
       </div>
+
+      {/* Time-progress bar so the duration reads as intentional and the intro
+          is obviously skippable. */}
+      <div className="app-intro__progress" aria-hidden="true" />
 
       <button type="button" className="app-intro__skip" onClick={skip}>
         Skip intro ›

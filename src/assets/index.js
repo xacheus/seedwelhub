@@ -7,10 +7,20 @@
 // the initial render. The PDF writer imports its original PNG directly so this
 // shared barrel does not pull that asset into the startup graph.
 import realLogoUi from './Reallogo-ui.webp';
+import realLogoHero from './Reallogo-hero.webp';
 import watermarkLogoUi from './wordmarklogo-ui.webp';
+import wordmarkLogoDark from './wordmarklogo-dark.webp';
 
 export const REAL_LOGO = realLogoUi;
+// High-resolution rendition of the official mark for the one full-screen
+// surface (the intro). Derived from the original `Reallogo.png` (512×602
+// transparent WebP, ~32 KB) so the intro never upscales the 256px UI logo.
+export const REAL_LOGO_HERO = realLogoHero;
 export const WATERMARK_LOGO = watermarkLogoUi;
+// The official SEEDWEL HUB lockup ("Buy. Sell. Manage. Grow.") reversed for
+// dark surfaces: SEEDWEL + tagline in light ink, HUB + dashes in brand green.
+// Derived from `wordmarklogo.png` (same artwork, recoloured; never redrawn).
+export const BRAND_WORDMARK_DARK = wordmarkLogoDark;
 
 // Semantic, widely-used aliases.
 export const BRAND_LOGO = realLogoUi;

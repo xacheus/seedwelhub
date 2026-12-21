@@ -213,6 +213,58 @@ the categories and featured sections below the hero are untouched.
 
 ---
 
+## Opening titles (the app intro)
+
+The home page opens with a short, cinematic, **skippable** title sequence —
+`src/components/AppIntro.jsx` + the `App intro` block in `src/index.css`:
+
+1. **"Seedwel Investment Limited — Presents"** fades in over a deep-navy backdrop
+   with slow green/navy auroras and cinematic letterbox bars.
+2. The **official Seedwel mark** (`Reallogo-hero.webp`, a 512px transparent
+   rendition of `src/assets/Reallogo.png`) slams in with a soft camera flash, a
+   light streak, a shock ring, a rotating halo and a short screen shake.
+3. The **official SEEDWEL HUB lockup** (`wordmarklogo-dark.webp`, the same
+   artwork as `wordmarklogo.png` reversed for dark surfaces — SEEDWEL + tagline
+   in light ink, HUB + dashes in brand green) wipes in, a light sheen crosses
+   it, and *"A marketplace built for connection and growth."* settles underneath.
+4. A thin time-progress bar runs along the bottom, then the whole overlay
+   zooms/fades away into the app (~5.2s total, end card readable for ~1.6s).
+
+`INTRO_TIMELINE` in `AppIntro.jsx` is the single source of truth: the same
+numbers drive the JS dismissal timers **and** are written onto the overlay as
+CSS custom properties (`--intro-slam`, `--intro-wordmark`, …), so the CSS
+choreography and the timers can never drift apart. The dismissal timers start
+on the first painted frame (`requestAnimationFrame`), which is when the CSS
+animations begin, so a slow mount can never cut the sequence short.
+
+**Guards and accessibility**
+
+- **Once per session** (`sessionStorage` key `seedwel:intro-seen`) and only on
+  the home route: a shared product / order / message / verification deep link
+  opens its destination immediately instead of playing titles first.
+- **Reduced motion** (`prefers-reduced-motion: reduce`) is handled in `main.jsx`
+  before the overlay mounts — those users go straight to the app, and if the
+  preference flips on mid-intro the overlay is dismissed at once.
+- **Skippable at any instant**: the Skip button (focused on open), a click/tap
+  anywhere, or any key. Tab stays on the dialog's Skip button (focus never
+  wanders into the app behind the overlay), and Ctrl/Cmd/Alt shortcuts (reload,
+  zoom, history) are not hijacked.
+- Wheel/touch scrolling behind the overlay is blocked with listeners rather
+  than `overflow: hidden`, so the desktop scrollbar never causes a layout shift
+  when the intro leaves.
+- If storage is blocked the intro simply plays once in memory — a decorative
+  sequence never blocks the app.
+- The overlay is a `role="dialog" aria-modal="true"` with an accessible name;
+  the lockup image carries the text "Seedwel Hub — Buy. Sell. Manage. Grow."
+  as its alt text.
+
+`scripts/verify-intro.mjs` (part of `npm run verify`) locks the timeline
+contract, the JS↔CSS token wiring, the brand-asset usage (official mark +
+official lockup, no text-only stand-ins), the reduced-motion/session/deep-link
+guards, and the responsive rules in place.
+
+---
+
 ## Feature Map
 
 - **Auth:** register → verify email → login → profile → logout; password reset.

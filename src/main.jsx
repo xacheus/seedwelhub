@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
@@ -42,18 +42,75 @@ function restoreDeepLink() {
 }
 restoreDeepLink();
 
+// The opening titles are a once-per-session welcome on the home page:
+//
+//   - Repeat opens in the same session: never play again.
+//   - Deep links (shared product / order / message / verification email):
+//     the titles belong to the front door, so `/…` destinations open at once.
+//   - `prefers-reduced-motion: reduce`: start with the titles off instead of
+//     mounting them only to dismiss them. The preference is watched live, so
+//     turning reduced motion on mid-intro dismisses it immediately.
+//   - Storage blocked: play once in memory and never block the app.
+const INTRO_SEEN_KEY = 'seedwel:intro-seen';
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+function isHomePath() {
+  try {
+    return window.location.pathname === '/';
+  } catch {
+    return true; // no location to inspect — treat as home
+  }
+}
+
+function prefersReducedMotion() {
+  try {
+    return Boolean(window.matchMedia?.(REDUCED_MOTION).matches);
+  } catch {
+    return false;
+  }
+}
+
+function introSeenThisSession() {
+  try {
+    return sessionStorage.getItem(INTRO_SEEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function Root() {
-  const [introDone, setIntroDone] = useState(() => {
-    try {
-      return sessionStorage.getItem('seedwel:intro-seen') === 'true';
-    } catch {
-      return true;
-    }
-  });
+  // Decide on the very first render: reduced-motion users never mount the
+  // overlay at all, so there is no flash of a splash they did not ask for.
+  const [introDone, setIntroDone] = useState(
+    () => introSeenThisSession() || !isHomePath() || prefersReducedMotion()
+  );
+
+  // If reduced motion becomes the preference while the titles are playing,
+  // dismiss them right away.
+  useEffect(() => {
+    if (introDone || typeof window.matchMedia !== 'function') return undefined;
+    const query = window.matchMedia(REDUCED_MOTION);
+    const onChange = (event) => {
+      if (!event.matches) return;
+      setIntroDone(true);
+      try {
+        sessionStorage.setItem(INTRO_SEEN_KEY, 'true');
+      } catch {
+        /* storage unavailable — in-memory state is enough */
+      }
+    };
+    if (query.addEventListener) query.addEventListener('change', onChange);
+    else query.addListener?.(onChange);
+    return () => {
+      if (query.removeEventListener) query.removeEventListener('change', onChange);
+      else query.removeListener?.(onChange);
+    };
+  }, [introDone]);
 
   const finishIntro = () => {
+    // The component already faded out; unmount it and remember this session.
     try {
-      sessionStorage.setItem('seedwel:intro-seen', 'true');
+      sessionStorage.setItem(INTRO_SEEN_KEY, 'true');
     } catch {
       // The intro is decorative; storage restrictions must never block the app.
     }

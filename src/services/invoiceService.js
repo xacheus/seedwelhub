@@ -20,24 +20,28 @@ export function getInvoice(id) {
 export function getInvoicesByBusiness(businessId) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
 }
 
 export function getInvoicesByCustomer(customerId) {
   return queryOnce(COL, [where('customerId', '==', customerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
 }
 
 export function getInvoicesByOwner(ownerId) {
   return queryOnce(COL, [where('ownerId', '==', ownerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 100,
   });
 }
 
 export function getInvoiceByOrder(orderId) {
   return queryOnce(COL, [where('orderId', '==', orderId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 20,
   });
 }
 

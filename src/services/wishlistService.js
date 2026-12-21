@@ -5,7 +5,7 @@ import { COLLECTIONS } from '../utils/constants';
 const COL = COLLECTIONS.WISHLISTS;
 
 export function getWishlistForUser(uid) {
-  return queryOnce(COL, [where('uid', '==', uid)], { orderBy: ['createdAt', 'desc'] });
+  return queryOnce(COL, [where('uid', '==', uid)], { orderBy: ['createdAt', 'desc'], limit: 100 });
 }
 
 export function getWishlistItem(uid, productId) {

@@ -11,23 +11,26 @@ export function getQuotation(id) {
   return getById(COL, id);
 }
 
-export function getQuotationsByBusiness(businessId) {
+export function getQuotationsByBusiness(businessId, count = 100) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 100)),
   });
 }
 
-export function getQuotationsByCustomer(customerId) {
+export function getQuotationsByCustomer(customerId, count = 100) {
   return queryOnce(COL, [where('customerId', '==', customerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 100)),
   });
 }
 
 // Quotation requests addressed to a seller who may not have a business record
 // yet — mirrors the ownerId pattern already used for orders.
-export function getQuotationsByOwner(ownerId) {
+export function getQuotationsByOwner(ownerId, count = 100) {
   return queryOnce(COL, [where('ownerId', '==', ownerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 100)),
   });
 }
 

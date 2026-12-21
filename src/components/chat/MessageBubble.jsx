@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import Image from '../Image';
+import ChatVideo from './ChatVideo';
 import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMenu';
 import {
   MESSAGE_TYPES,
@@ -351,7 +352,7 @@ export default function MessageBubble({
               )}
 
               {message.type === MESSAGE_TYPES.VIDEO && message.mediaUrl && (
-                <video className="chat-bubble__video" src={message.mediaUrl} controls preload="metadata" />
+                <ChatVideo className="chat-bubble__video" src={message.mediaUrl} controls />
               )}
 
               {message.type === MESSAGE_TYPES.VOICE && message.mediaUrl && (

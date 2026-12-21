@@ -23,10 +23,18 @@ import { useToast } from '../contexts/ToastContext';
 export default function BusinessDetailPage() {
   const { id } = useParams();
   const { data: business, loading, error, notFound, retry } = useDocument(getBusiness, id, []);
-  const products = useAsync(() => getProductsByBusiness(id), [id]);
-  const services = useAsync(() => getServicesByBusiness(id), [id]);
-  const reviews = useAsync(() => getReviewsForBusiness(id), [id]);
   const [tab, setTab] = useState('products');
+  // Cap storefront tabs to a modest slice (36 items) so opening a business with
+  // hundreds of listings never downloads the whole catalogue on a phone.
+  // Seller dashboard / PromotionsTab call the same services without `count` and
+  // keep their larger defaults (150). Reviews are fetched lazily ONLY when the
+  // Reviews tab is open — the header rating uses business.rating / reviewCount.
+  const products = useAsync(() => getProductsByBusiness(id, 36), [id]);
+  const services = useAsync(() => getServicesByBusiness(id, 36), [id]);
+  const reviews = useAsync(
+    () => (tab === 'reviews' ? getReviewsForBusiness(id, 50) : Promise.resolve([])),
+    [id, tab]
+  );
   const { user } = useAuth();
   const { showToast } = useToast();
   const { start: startConversation, starting: startingConversation } = useStartConversation();
@@ -49,13 +57,11 @@ export default function BusinessDetailPage() {
     });
   };
 
-  // Rating shown on the page is the live average of posted reviews, falling
-  // back to the stored aggregate when no reviews exist yet.
+  // Stored aggregate fields maintained by reviewService.recomputeAggregates —
+  // avoids fetching all reviews just to draw the header stars.
   const reviewList = reviews.data || [];
-  const averageRating = reviewList.length
-    ? reviewList.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviewList.length
-    : Number(business.rating) || 0;
-  const totalReviews = reviewList.length || Number(business.reviewCount) || 0;
+  const averageRating = Number(business.rating) || 0;
+  const totalReviews = Number(business.reviewCount) || 0;
 
   return (
     <div className="container page">
@@ -67,7 +73,7 @@ export default function BusinessDetailPage() {
       <div className="profile-hero">
         <div className="profile-hero__inner">
           {business.logo ? (
-            <Image src={business.logo} alt={business.name} className="avatar avatar--xl" />
+            <Image src={business.logo} alt={business.name} preset="avatar" className="avatar avatar--xl" />
           ) : (
             <div className="avatar avatar--xl avatar--text">{business.name?.[0] || 'B'}</div>
           )}
@@ -135,7 +141,7 @@ export default function BusinessDetailPage() {
           Services
         </button>
         <button type="button" aria-pressed={tab === 'reviews'} className={`tabs__tab ${tab === 'reviews' ? 'active' : ''}`} onClick={() => setTab('reviews')}>
-          Reviews {reviews.data ? `(${reviews.data.length})` : ''}
+          Reviews {totalReviews ? ` (${totalReviews})` : ''}
         </button>
       </ResponsiveTabs>
 

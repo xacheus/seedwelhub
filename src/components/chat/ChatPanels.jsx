@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import Spinner from '../Spinner';
 import Image from '../Image';
+import ChatVideo from './ChatVideo';
 import { REPORT_REASONS, formatBytes, messagePreview, messageTime } from '../../utils/chat';
 
 // ---------------------------------------------------------------------------
@@ -92,7 +93,7 @@ export function MediaPanel({ media, files, onJump, onOpenImage }) {
               onClick={() => onJump(message.id)}
               title="Jump to video"
             >
-              <video src={message.mediaUrl} preload="metadata" muted />
+              <ChatVideo src={message.mediaUrl} muted />
               <span aria-hidden="true">▶</span>
             </button>
           )

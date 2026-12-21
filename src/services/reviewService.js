@@ -6,15 +6,17 @@ import { getBusiness } from './businessService';
 
 const COL = COLLECTIONS.REVIEWS;
 
-export function getReviewsForBusiness(businessId) {
+export function getReviewsForBusiness(businessId, count = 50) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(150, Math.max(1, Number(count) || 50)),
   });
 }
 
-export function getReviewsForProduct(productId) {
+export function getReviewsForProduct(productId, count = 50) {
   return queryOnce(COL, [where('productId', '==', productId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(150, Math.max(1, Number(count) || 50)),
   });
 }
 
@@ -93,11 +95,14 @@ async function verifyPurchase({ authorId, productId, businessId }) {
 export async function recomputeAggregates({ productId = null, businessId = null } = {}) {
   const results = {};
   if (productId) {
-    const reviews = await queryOnce(COL, [where('productId', '==', productId)]);
+    // Explicit unbounded:true — rating averages must cover EVERY review of
+    // this product/business, never a default 200-doc window. Still NO server
+    // `orderBy` (index-free).
+    const reviews = await queryOnce(COL, [where('productId', '==', productId)], { unbounded: true });
     results.product = await writeAggregate(COLLECTIONS.PRODUCTS, productId, reviews);
   }
   if (businessId) {
-    const reviews = await queryOnce(COL, [where('businessId', '==', businessId)]);
+    const reviews = await queryOnce(COL, [where('businessId', '==', businessId)], { unbounded: true });
     results.business = await writeAggregate(COLLECTIONS.BUSINESSES, businessId, reviews);
   }
   return results;

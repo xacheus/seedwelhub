@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, queryOnce } from './_base';
+import { countDocuments, createDoc, getById, patchDoc, queryOnce } from './_base';
 import { where, serverTimestamp, runTransaction, doc, db } from '../firebase/firestore';
 import { COLLECTIONS, ORDER_STATUS } from '../utils/constants';
 import { generateOrderNumber } from '../utils/ids';
@@ -355,7 +355,7 @@ const ORDER_ISSUE_LABELS = {
 };
 
 export function getOrderItems(orderId) {
-  return queryOnce(ITEMS, [where('orderId', '==', orderId)]);
+  return queryOnce(ITEMS, [where('orderId', '==', orderId)], { limit: 100 });
 }
 
 function calculateTotal(items) {
@@ -366,6 +366,5 @@ function calculateTotal(items) {
 }
 
 export async function countOrders() {
-  const all = await queryOnce(COL, []);
-  return all.length;
+  return countDocuments(COL);
 }

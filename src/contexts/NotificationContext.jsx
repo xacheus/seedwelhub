@@ -65,6 +65,10 @@ export function NotificationProvider({ children }) {
       COLLECTIONS.NOTIFICATIONS,
       [where('recipientId', '==', user.uid)],
       {
+        // Bounded realtime window: server limit(100) with equality filter only
+        // (no server orderBy -> no composite index); _base sorts locally.
+        limit: MAX_NOTIFICATIONS,
+        orderBy: ['createdAt', 'desc'],
         onData: apply,
         onError: () => loadOnce(),
       }

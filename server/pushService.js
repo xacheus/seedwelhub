@@ -90,6 +90,61 @@ export function resetFcmTokenCache() {
  * Send one push message through FCM HTTP v1.
  * @returns {Promise<{ok: boolean, id?: string, error?: string}>}
  */
+// Sanitise an app-relative target path from caller metadata so a push click
+// lands on the relevant order/message/product instead of always `/messages`.
+export function pushTargetPath(data = {}) {
+  const cleanPath = (raw) => {
+    if (typeof raw !== 'string' || !raw) return null;
+    let p = raw.trim();
+    if (/^https?:\/\//i.test(p)) {
+      try {
+        const u = new URL(p);
+        if (u.hostname === 'seedwelhub.vercel.app') p = `${u.pathname}${u.search || ''}`;
+        else return null;
+      } catch {
+        return null;
+      }
+    }
+    if (!p.startsWith('/') || p.startsWith('//') || p.includes('\\') || p.startsWith('/api/')) {
+      return null;
+    }
+    return p;
+  };
+  const explicit = cleanPath(data.url) || cleanPath(data.link) || cleanPath(data.path);
+  if (explicit) return explicit;
+
+  const idPath = (base, id) => (id ? `${base}/${encodeURIComponent(String(id))}` : null);
+  const t = String(data.type || '').toLowerCase();
+  if (data.orderId || t.includes('order')) return idPath('/order', data.orderId) || '/orders';
+  if (data.conversationId || t.includes('message')) {
+    return idPath('/messages', data.conversationId) || '/messages';
+  }
+  if (t.includes('payment') || t.includes('proof')) return '/payments';
+  if (data.productId) return idPath('/product', data.productId) || '/products';
+  if (data.businessId) return idPath('/business', data.businessId) || '/businesses';
+  if (t.includes('promo') || t.includes('deal')) return '/deals';
+  return '/notifications';
+}
+
+export function pushTargetLink(data = {}, env = process.env) {
+  const originFrom = (raw) => {
+    if (!raw) return null;
+    try {
+      const u = new URL(String(raw));
+      return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin : null;
+    } catch {
+      return null;
+    }
+  };
+  const origin =
+    originFrom(env.APP_PUBLIC_URL) ||
+    originFrom(env.PUBLIC_APP_URL) ||
+    originFrom(env.SITE_URL) ||
+    originFrom(env.VERIFICATION_CONTINUE_URL) ||
+    'https://seedwelhub.vercel.app';
+  return `${origin}${pushTargetPath(data)}`;
+}
+
 export async function sendPush({
   token,
   title,
@@ -121,13 +176,17 @@ export async function sendPush({
         message: {
           token,
           notification: { title: String(title || 'Seedwel Hub'), body: String(body || '') },
-          data: Object.fromEntries(
-            Object.entries(data || {}).map(([k, v]) => [String(k), String(v ?? '')])
-          ),
+          data: {
+            ...Object.fromEntries(
+              Object.entries(data || {}).map(([k, v]) => [String(k), String(v ?? '')])
+            ),
+            url: pushTargetPath(data || {}),
+          },
           webpush: {
-            fcmOptions: { link: env.VERIFICATION_CONTINUE_URL
-              ? String(env.VERIFICATION_CONTINUE_URL).replace(/\/verify-email\/?$/, '/messages')
-              : 'https://seedwelhub.vercel.app/messages' },
+            // Absolute same-origin link deep-linking to the relevant order,
+            // chat, product or notifications inbox. FCM compat's SW click
+            // handler focuses an open tab (or opens a window) on this URL.
+            fcmOptions: { link: pushTargetLink(data || {}, env) },
             headers: { Urgency: 'high' },
           },
         },

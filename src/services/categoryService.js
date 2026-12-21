@@ -1,11 +1,18 @@
 import { queryOnce } from './_base';
-import { orderBy } from '../firebase/firestore';
 import { COLLECTIONS } from '../utils/constants';
 
 const COL = COLLECTIONS.CATEGORIES;
 
 export function getCategories() {
-  return queryOnce(COL, [], { orderBy: ['name', 'asc'] });
+  // Unfiltered single-field `orderBy('name')` + bounded limit, cached for 5 min
+  // because category names change very rarely.
+  return queryOnce(COL, [], {
+    orderBy: ['name', 'asc'],
+    limit: 200,
+    cache: true,
+    ttl: 300000,
+    cacheKey: ['categories'],
+  });
 }
 
 export async function ensureDefaultCategories() {

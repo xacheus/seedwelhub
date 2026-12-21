@@ -12,21 +12,24 @@ export function getReceipt(id) {
   return getById(COL, id);
 }
 
-export function getReceiptsByBusiness(businessId) {
+export function getReceiptsByBusiness(businessId, count = 100) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 100)),
   });
 }
 
-export function getReceiptsByCustomer(customerId) {
+export function getReceiptsByCustomer(customerId, count = 100) {
   return queryOnce(COL, [where('customerId', '==', customerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 100)),
   });
 }
 
-export function getReceiptsByOwner(ownerId) {
+export function getReceiptsByOwner(ownerId, count = 100) {
   return queryOnce(COL, [where('ownerId', '==', ownerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 100)),
   });
 }
 

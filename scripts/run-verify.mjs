@@ -45,6 +45,7 @@ const FLOW_SUITES = [
   '/scripts/verify-messaging.mjs',
   '/scripts/verify-messaging-upgrade.mjs',
   '/scripts/verify-groups.mjs',
+  '/scripts/verify-lowdata.mjs',
 ];
 
 // Integration mount of the real ChatWorkspace against the mock Firestore.

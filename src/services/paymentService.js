@@ -1,4 +1,4 @@
-import { createDoc, getById, patchDoc, queryOnce } from './_base';
+import { createDoc, getById, patchDoc, queryOnce, countDocuments } from './_base';
 import { where, orderBy, limit } from '../firebase/firestore';
 import { COLLECTIONS, PAYMENT_STATUS } from '../utils/constants';
 
@@ -8,15 +8,17 @@ export function getPayment(id) {
   return getById(COL, id);
 }
 
-export function getPaymentsByBuyer(buyerId) {
+export function getPaymentsByBuyer(buyerId, count = 50) {
   return queryOnce(COL, [where('buyerId', '==', buyerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 50)),
   });
 }
 
-export function getPaymentsByBusiness(businessId) {
+export function getPaymentsByBusiness(businessId, count = 50) {
   return queryOnce(COL, [where('businessId', '==', businessId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 50)),
   });
 }
 
@@ -32,13 +34,13 @@ export async function updatePaymentStatus(id, status) {
 }
 
 export async function countPayments() {
-  const all = await queryOnce(COL, []);
-  return all.length;
+  return countDocuments(COL);
 }
 
-export function getPendingPayments() {
+export function getPendingPayments(count = 50) {
   return queryOnce(COL, [where('status', '==', PAYMENT_STATUS.PENDING)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 50)),
   });
 }
 
@@ -46,25 +48,27 @@ export async function getPaymentInstructions(businessId) {
   const methods = await queryOnce(
     COLLECTIONS.PAYMENT_METHODS,
     [where('businessId', '==', businessId)],
-    { orderBy: ['createdAt', 'asc'] }
+    { orderBy: ['createdAt', 'asc'], limit: 50 }
   );
   return methods;
 }
 
-export function getPaymentsByOwner(ownerId) {
+export function getPaymentsByOwner(ownerId, count = 50) {
   return queryOnce(COL, [where('ownerId', '==', ownerId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: Math.min(200, Math.max(1, Number(count) || 50)),
   });
 }
 
 export function getPaymentsByOrder(orderId) {
   return queryOnce(COL, [where('orderId', '==', orderId)], {
     orderBy: ['createdAt', 'desc'],
+    limit: 20,
   });
 }
 
 export function getPayment_ByReference(reference) {
-  return queryOnce(COL, [where('transactionReference', '==', reference)]);
+  return queryOnce(COL, [where('transactionReference', '==', reference)], { limit: 5 });
 }
 
 /**
@@ -78,6 +82,6 @@ export async function findDuplicateReferences(reference, excludeOrderId = null) 
   if (!reference) return [];
   const matches = await queryOnce(COL, [
     where('transactionReference', '==', String(reference).trim()),
-  ]).catch(() => []);
+  ], { limit: 25 }).catch(() => []);
   return (matches || []).filter((payment) => payment.orderId !== excludeOrderId);
 }

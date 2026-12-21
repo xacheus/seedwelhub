@@ -68,12 +68,15 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.json" />
 
-    <!-- Faster connections to backend / media hosts -->
+    <!-- Preconnect (TCP+TLS handshake) ONLY to the two busiest origins on first paint:
+         Firestore and Cloudinary image delivery. Preconnecting to 5+ origins costs
+         sockets, CPU and battery on mobile for hosts that are not needed immediately. -->
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
-    <link rel="preconnect" href="https://firebase.googleapis.com" crossorigin />
-    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
-    <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+    <!-- Cheap DNS-only lookups for secondary hosts instead of full preconnects -->
+    <link rel="dns-prefetch" href="https://firebase.googleapis.com" />
+    <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
+    <link rel="dns-prefetch" href="https://www.gstatic.com" />
     <link rel="dns-prefetch" href="https://api.cloudinary.com" />
 
     <!-- Structured data -->

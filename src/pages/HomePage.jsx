@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SearchBar from '../components/SearchBar';
 import LocationBar from '../components/LocationBar';
@@ -25,6 +25,7 @@ import { useMarketLocation } from '../contexts/LocationContext';
 import { useAuth } from '../contexts/AuthContext';
 import { getMarketplaceStats } from '../services/marketplaceStatsService';
 import { friendlyError } from '../utils/firebaseErrors';
+import { cloudinaryUrl, cloudinarySrcSet } from '../utils/media';
 
 function homepageCtaFor({ user, isSeller, isVerifiedSeller, isLoading }) {
   if (isLoading) {
@@ -86,14 +87,56 @@ function homepageCtaFor({ user, isSeller, isVerifiedSeller, isLoading }) {
   };
 }
 
+// Matches the mobile breakpoint in src/index.css (`@media (max-width: 640px)`)
+// where `.hero .banner-carousel`, `.hero__stats` and `.home-secondary-section`
+// are CSS-hidden (`display: none`).
+const MOBILE_HOME_QUERY = '(max-width: 640px)';
+
+function readMobileViewport() {
+  try {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return Boolean(window.matchMedia(MOBILE_HOME_QUERY).matches);
+  } catch {
+    return false;
+  }
+}
+
 export default function HomePage() {
-  // Fetch products and promotions together. The same promotion result feeds
-  // both the campaign cards and product pricing, avoiding a duplicate read.
-  // allSettled keeps a promotions failure from hiding otherwise usable products
-  // (and vice versa), just as the independent requests did before.
+  // Initialised synchronously on the client so mobile phones never fire a
+  // desktop-only request in a first effect and then abort it; SSR (`window`
+  // without `matchMedia` or no window) defaults to false so `render` output is
+  // unchanged.
+  const [isMobile, setIsMobile] = useState(readMobileViewport);
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+      const mql = window.matchMedia(MOBILE_HOME_QUERY);
+      const update = () => setIsMobile(Boolean(mql.matches));
+      update();
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', update);
+        return () => mql.removeEventListener('change', update);
+      }
+      if (typeof mql.addListener === 'function') {
+        mql.addListener(update);
+        return () => mql.removeListener(update);
+      }
+    } catch {
+      /* matchMedia unsupported */
+    }
+    return undefined;
+  }, []);
+
+  // Products & promotions feed VISIBLE mobile rails too (Best Deals product
+  // rail + New Arrivals both use `all`/`products`, and Best Deals discount
+  // pricing comes from promotions). On mobile we read 24 latest products
+  // (still >10 for both visible rails) while desktop keeps 48. CSS-hidden-only
+  // fetches (`banners` for .hero .banner-carousel, `services` for Popular
+  // services, `marketplaceStats` for .hero__stats) are SKIPPED on mobile.
   const marketplace = useAsync(async () => {
     const [productResult, promotionResult] = await Promise.allSettled([
-      getLatestProducts(48),
+      getLatestProducts(isMobile ? 24 : 48),
       getActivePromotions(100),
     ]);
     const promotions = promotionResult.status === 'fulfilled' ? promotionResult.value : [];
@@ -108,16 +151,23 @@ export default function HomePage() {
         ? friendlyError(productResult.reason)
         : null,
     };
-  }, []);
+  }, [isMobile]);
   const products = {
     ...marketplace,
     data: marketplace.data?.products || null,
     error: marketplace.error || marketplace.data?.productError || null,
   };
-  const banners = useAsync(() => getActiveBanners(4), []);
+  // Banner promos ONLY render in `.hero .banner-carousel` (hidden <=640px) -> skip
+  // the Firestore query AND skip mounting BannerCarousel on mobile so its
+  // local hero photos never download on a phone connection.
+  const banners = useAsync(() => (isMobile ? Promise.resolve([]) : getActiveBanners(4)), [isMobile]);
+  // Featured businesses ARE visible on mobile -> always fetch.
   const featuredBusinesses = useAsync(() => getFeaturedBusinesses(6), []);
-  const services = useAsync(() => getLatestServices(8), []);
-  const marketplaceStats = useAsync(getMarketplaceStats, []);
+  // Popular services is `.home-secondary-section` (hidden <=640px) -> skip on mobile.
+  const services = useAsync(() => (isMobile ? Promise.resolve([]) : getLatestServices(8)), [isMobile]);
+  // Hero stats live ONLY in `.hero__stats` (hidden <=640px) -> skip aggregation
+  // counts on mobile (saves three countDocuments aggregation reads per phone visit).
+  const marketplaceStats = useAsync(() => (isMobile ? Promise.resolve(null) : getMarketplaceStats()), [isMobile]);
   const { label: locationLabel } = useMarketLocation();
   const {
     user,
@@ -201,7 +251,7 @@ export default function HomePage() {
               </div>
             </div>
           </div>
-          <BannerCarousel promoBanners={banners.data} />
+          {!isMobile && <BannerCarousel promoBanners={banners.data} />}
 
           <div className="hero__features">
             <div className="hero__feature">
@@ -260,8 +310,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Auto-scrolling logo marquee */}
-      <LogoMarquee />
+      {/* Auto-scrolling logo marquee (desktop only — hidden <=640px) */}
+      {!isMobile && <LogoMarquee />}
 
       <div className="container page">
         {/* Categories */}
@@ -327,7 +377,14 @@ export default function HomePage() {
                 <Link key={promo.id} to="/deals" className="promo-card">
                   {promo.image && (
                     <div className="promo-card__media">
-                      <img src={promo.image} alt="" loading="lazy" decoding="async" />
+                      <img
+                        src={cloudinaryUrl(promo.image, { preset: 'card' })}
+                        srcSet={cloudinarySrcSet(promo.image, { preset: 'card' })}
+                        sizes="(max-width: 640px) 92vw, 33vw"
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                      />
                       <span className="promo-card__flag">−{promo.discountPercent}%</span>
                     </div>
                   )}

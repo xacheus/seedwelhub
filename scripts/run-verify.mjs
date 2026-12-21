@@ -24,6 +24,7 @@ const UNIT_SUITES = [
   '/scripts/verify-media.mjs',
   '/scripts/verify-android.mjs',
   '/scripts/verify-layout.mjs',
+  '/scripts/verify-intro.mjs',
   '/scripts/verify-navigation.mjs',
   '/scripts/verify-routing.mjs',
   '/scripts/verify-security.mjs',

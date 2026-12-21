@@ -2870,68 +2870,132 @@ a.card:hover {
   margin-top: 24px;
 }
 
-/* ---------- App intro (action-movie opening) ---------- */
+/* ---------- App intro (cinematic opening titles) ----------
+   Timing tokens are written onto .app-intro by src/components/AppIntro.jsx
+   (INTRO_TIMELINE) so these delays and the JS dismissal timers always agree:
+     --intro-presents  --intro-slam  --intro-wordmark  --intro-sheen
+     --intro-pitch     --intro-leave --intro-fade      --intro-total
+   The intro is decorative: it fades/zooms out into the app, is skipped
+   instantly for prefers-reduced-motion users (main.jsx / AppIntro.jsx), and
+   can be dismissed at any moment via the Skip button, click/tap or any key. */
 .app-intro {
+  --intro-ink: #f5f9ff;
+  --intro-ink-soft: rgba(245, 249, 255, 0.78);
+  --intro-bar-h: clamp(22px, 5.5vh, 56px);
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: #05080d;
+  display: grid;
+  place-items: center;
   overflow: hidden;
   cursor: pointer;
-  transition: opacity 0.4s ease, visibility 0.4s ease;
+  color: var(--intro-ink);
+  background:
+    radial-gradient(120% 85% at 50% 112%, rgba(34, 165, 61, 0.26) 0%, rgba(16, 31, 54, 0) 58%),
+    radial-gradient(95% 75% at 50% -12%, #16294a 0%, #0a1528 46%, #05080d 100%);
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0);
+  transition:
+    opacity var(--intro-fade, 480ms) ease,
+    transform var(--intro-fade, 480ms) cubic-bezier(0.4, 0, 0.2, 1),
+    filter var(--intro-fade, 480ms) ease,
+    visibility var(--intro-fade, 480ms) ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .app-intro.is-leaving {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transform: scale(1.06);
+  filter: blur(6px);
 }
+
+/* Backdrop auroras + vignette (slow, atmospheric, behind everything) */
+.app-intro__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.app-intro__aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(64px);
+  opacity: 0;
+  animation:
+    introFadeIn 1.4s ease var(--intro-presents) forwards,
+    introDrift 11s ease-in-out 1.2s infinite alternate;
+}
+.app-intro__aurora--a {
+  left: -20vmax;
+  top: -26vmax;
+  width: 64vmax;
+  height: 64vmax;
+  background: radial-gradient(circle, rgba(53, 197, 82, 0.4) 0%, rgba(53, 197, 82, 0) 68%);
+}
+.app-intro__aurora--b {
+  right: -26vmax;
+  bottom: -36vmax;
+  width: 74vmax;
+  height: 74vmax;
+  background: radial-gradient(circle, rgba(39, 66, 112, 0.9) 0%, rgba(39, 66, 112, 0) 70%);
+  animation-delay: var(--intro-slam), calc(var(--intro-slam) + 0.6s);
+}
+.app-intro__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(100% 88% at 50% 50%, transparent 42%, rgba(2, 5, 10, 0.82) 100%);
+}
+
+/* Cinematic letterbox bars */
 .app-intro__bar {
   position: absolute;
   left: 0;
   right: 0;
-  height: clamp(28px, 6vh, 64px);
-  background: #000;
+  height: var(--intro-bar-h);
+  background: #04070c;
   z-index: 6;
 }
 .app-intro__bar--top {
   top: 0;
-  animation: introBarTop 0.6s cubic-bezier(0.7, 0, 0.3, 1) both;
+  animation: introBarTop 0.65s cubic-bezier(0.7, 0, 0.3, 1) both;
 }
 .app-intro__bar--bottom {
   bottom: 0;
-  animation: introBarBottom 0.6s cubic-bezier(0.7, 0, 0.3, 1) both;
+  animation: introBarBottom 0.65s cubic-bezier(0.7, 0, 0.3, 1) both;
 }
-.app-intro__glow {
+
+/* Full-screen light effects (above backdrop, behind the stage) */
+.app-intro__fx {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 120vmin;
-  height: 120vmin;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(
-    circle,
-    rgba(34, 165, 61, 0.24) 0%,
-    rgba(16, 31, 54, 0.45) 40%,
-    transparent 70%
-  );
-  animation: introGlow 2.6s ease-out 0.4s both;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
 }
 .app-intro__streak {
   position: absolute;
-  top: 42%;
+  top: 44%;
   left: 0;
-  width: 60%;
+  width: 58%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(53, 197, 82, 0.9), #fff, transparent);
-  box-shadow: 0 0 18px 4px rgba(53, 197, 82, 0.5);
-  animation: introStreak 1s ease-in-out 1.05s both;
+  background: linear-gradient(90deg, transparent, rgba(53, 197, 82, 0.95), #fff, transparent);
+  box-shadow: 0 0 20px 4px rgba(53, 197, 82, 0.55);
+  opacity: 0;
+  animation: introStreak 1.05s ease-in-out var(--intro-slam) both;
 }
 .app-intro__flash {
   position: absolute;
   inset: 0;
-  background: #fff;
+  /* Soft camera flash: a brief radial burst around the mark over a gentle
+     overall lift — bright enough to sell the slam, never a white screen. */
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9) 0%, rgba(206, 255, 220, 0.45) 16%, rgba(255, 255, 255, 0) 46%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 78%);
   opacity: 0;
-  animation: introFlash 0.7s ease 1.12s both;
+  animation: introFlash 0.7s ease var(--intro-slam) both;
 }
 .app-intro__sparks {
   position: absolute;
@@ -2940,105 +3004,343 @@ a.card:hover {
 .app-intro__spark {
   position: absolute;
   border-radius: 50%;
-  background: #7ee294;
-  box-shadow: 0 0 8px 2px rgba(126, 226, 148, 0.8);
+  background: #a6f0b6;
+  box-shadow: 0 0 9px 2px rgba(126, 226, 148, 0.85);
   opacity: 0;
-  animation: introSparkle 1.5s ease-in-out infinite;
+  animation: introSparkle 3s ease-in-out infinite both;
 }
-.app-intro__content {
+
+/* Center stage */
+.app-intro__stage {
   position: relative;
   z-index: 5;
-  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 0 24px;
+  gap: clamp(10px, 2.2vh, 20px);
+  width: min(100%, 900px);
   text-align: center;
-  animation: introShake 0.5s ease 1.12s both;
+  animation: introShake 0.55s ease var(--intro-slam) both;
 }
 .app-intro__presents {
+  /* Anchored near the top of the picture area (out of the flow) so the
+     slamming crest never collides with it on any screen size. */
   position: absolute;
-  top: 21%;
+  top: calc(var(--intro-bar-h) + clamp(8px, 4.5vh, 40px));
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  max-width: 92vw;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   align-items: center;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 13px;
-  letter-spacing: 6px;
+  gap: 6px;
+  color: rgba(245, 249, 255, 0.74);
+  font-size: clamp(10px, 1.05vw, 12.5px);
+  font-weight: 600;
+  letter-spacing: 0.38em;
   text-transform: uppercase;
-  animation: introPresents 1.4s ease 0.3s both;
+  animation: introPresents 1.55s ease var(--intro-presents) both;
 }
 .app-intro__presents span {
-  font-weight: 600;
+  font-weight: 700;
 }
 .app-intro__presents em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.52em;
   color: var(--green-light);
-  letter-spacing: 4px;
+}
+
+/* Crest: the official mark, with halo ring, glow, shock ring and slam. */
+.app-intro__crest {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(132px, 26vh, 240px);
+  aspect-ratio: 512 / 602;
+}
+.app-intro__halo {
+  position: absolute;
+  inset: -17%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(53, 197, 82, 0) 0deg,
+    rgba(53, 197, 82, 0.15) 40deg,
+    rgba(53, 197, 82, 0.62) 95deg,
+    rgba(245, 249, 255, 0.8) 132deg,
+    rgba(53, 197, 82, 0.32) 175deg,
+    rgba(53, 197, 82, 0) 230deg,
+    rgba(53, 197, 82, 0) 360deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 57%, #000 59%, #000 66%, transparent 68%);
+  mask: radial-gradient(circle, transparent 57%, #000 59%, #000 66%, transparent 68%);
+  opacity: 0;
+  animation:
+    introFadeIn 0.9s ease var(--intro-slam) forwards,
+    introHaloOut 0.9s ease var(--intro-wordmark) forwards,
+    introSpin 9s linear var(--intro-slam) infinite;
+}
+.app-intro__glow {
+  position: absolute;
+  inset: -30%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(53, 197, 82, 0.55) 0%,
+    rgba(34, 165, 61, 0.26) 36%,
+    rgba(16, 31, 54, 0) 70%
+  );
+  filter: blur(8px);
+  opacity: 0;
+  animation:
+    introFadeIn 0.9s ease var(--intro-slam) forwards,
+    introGlowOut 1s ease var(--intro-wordmark) forwards,
+    introBreathe 3.4s ease-in-out calc(var(--intro-slam) + 0.9s) infinite;
+}
+.app-intro__pulse {
+  position: absolute;
+  inset: -4%;
+  border-radius: 50%;
+  border: 2px solid rgba(126, 226, 148, 0.9);
+  box-shadow:
+    0 0 26px rgba(53, 197, 82, 0.6),
+    inset 0 0 26px rgba(53, 197, 82, 0.35);
+  opacity: 0;
+  /* `forwards` (not `both`): the 0% keyframe is visible, so it must not
+     paint during the delay — the shock ring only exists once the mark lands. */
+  animation: introPulse 0.95s cubic-bezier(0.2, 0.7, 0.2, 1) var(--intro-slam) forwards;
 }
 .app-intro__logo {
-  animation: introLogo 0.95s cubic-bezier(0.22, 1, 0.36, 1) 1.05s both;
+  position: relative;
+  width: 100%;
+  height: auto;
+  display: block;
   transform-origin: center;
+  filter: drop-shadow(0 18px 34px rgba(2, 5, 10, 0.6)) drop-shadow(0 0 28px rgba(53, 197, 82, 0.42));
+  animation: introLogo 1.05s cubic-bezier(0.16, 1, 0.3, 1) var(--intro-slam) both;
 }
-.app-intro__logo img {
-  height: clamp(120px, 24vh, 190px);
-  width: auto;
-  filter: drop-shadow(0 0 34px rgba(53, 197, 82, 0.75));
-}
+
+/* Wordmark: the official dark-surface SEEDWEL HUB lockup + sheen sweep. */
 .app-intro__wordmark {
-  margin: 10px 0 0;
-  color: #fff;
-  font-size: clamp(30px, 7vw, 64px);
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  text-shadow: 0 0 24px rgba(53, 197, 82, 0.5);
-  animation: introWordmark 0.7s cubic-bezier(0.22, 1, 0.36, 1) 1.85s both;
-}
-.app-intro__tagline {
-  color: var(--green-light);
-  font-size: clamp(11px, 2vw, 15px);
-  letter-spacing: 0.42em;
-  text-transform: uppercase;
+  position: relative;
   margin: 0;
-  animation: introTagline 0.6s ease 2.45s both;
+  width: min(72vw, 540px);
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  animation: introWordmark 0.9s cubic-bezier(0.22, 1, 0.36, 1) var(--intro-wordmark) both;
 }
-.app-intro__skip {
+.app-intro__wordmark img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.app-intro__sheen {
   position: absolute;
-  right: 18px;
-  bottom: 18px;
-  z-index: 7;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  padding: 7px 14px;
+  inset: -10% -20%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 42%,
+    rgba(255, 255, 255, 0.5) 50%,
+    transparent 58%
+  );
+  opacity: 0;
+  transform: translateX(-130%) skewX(-12deg);
+  animation: introSheen 1s cubic-bezier(0.4, 0, 0.2, 1) var(--intro-sheen) both;
+}
+.app-intro__pitch {
+  margin: 0;
+  padding: 0 8px;
+  color: var(--intro-ink-soft);
+  font-size: clamp(13px, 1.7vw, 17px);
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  animation: introPitch 0.75s cubic-bezier(0.22, 1, 0.36, 1) var(--intro-pitch) both;
+}
+.app-intro__pitch::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 2px;
+  margin: 0 auto 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--green-light), transparent);
+}
+
+/* Skippable at any instant: visible button + full-screen click/tap + any key. */
+.app-intro__skip {
+  /* Bottom-left, below the bottom letterbox bar: clear of the centred stage
+     copy on short landscape phones and away from the progress bar. */
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(245, 249, 255, 0.24);
+  background: rgba(245, 249, 255, 0.08);
+  color: rgba(245, 249, 255, 0.86);
   font-size: 13px;
-  transition: background 0.15s, color 0.15s;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  animation: introFadeIn 0.5s ease 0.45s forwards;
 }
 .app-intro__skip:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(245, 249, 255, 0.16);
   color: #fff;
+  border-color: rgba(245, 249, 255, 0.4);
 }
+.app-intro__skip .icon {
+  display: block;
+}
+.app-intro__skip:focus-visible {
+  outline: 3px solid rgba(126, 226, 148, 0.9);
+  outline-offset: 3px;
+}
+
+/* Time-progress bar across the whole intro window. */
 .app-intro__progress {
   position: absolute;
   left: 0;
+  right: 0;
   bottom: 0;
+  z-index: 9;
   height: 3px;
-  width: 0;
-  z-index: 8;
-  background: linear-gradient(90deg, #2ea043, #7ee294);
-  box-shadow: 0 0 10px 1px rgba(126, 226, 148, 0.6);
-  /* Fills across the whole intro window (LEAVE_AT→DONE_AT ≈ 3.9s) so the
-     remaining time is visible and the splash clearly feels skippable. */
-  animation: introProgress 3.9s linear forwards;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--green-dark), var(--green-light), #c9ffd6);
+  box-shadow: 0 0 12px rgba(126, 226, 148, 0.7);
+  animation: introProgress var(--intro-total) linear both;
 }
 @keyframes introProgress {
-  from { width: 0; }
-  to { width: 100%; }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (max-width: 640px) {
+  .app-intro__presents { letter-spacing: 0.28em; gap: 4px; }
+  .app-intro__presents em { letter-spacing: 0.42em; }
+  .app-intro__wordmark { width: min(86vw, 420px); }
+  .app-intro__stage { gap: 12px; padding: 0 14px; }
+  .app-intro__crest { width: clamp(112px, 24vh, 180px); }
+}
+@media (max-height: 480px) {
+  .app-intro__crest { width: clamp(96px, 30vh, 150px); }
+  .app-intro__stage { gap: 8px; }
+  .app-intro__presents { display: none; }
+}
+
+/* Intro choreography keyframes */
+@keyframes introFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes introDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(4vmax, 3vmax, 0) scale(1.08); }
+}
+@keyframes introBarTop {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+@keyframes introBarBottom {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes introPresents {
+  0% { opacity: 0; transform: translateY(10px); letter-spacing: 0.62em; }
+  20% { opacity: 1; transform: translateY(0); }
+  70% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes introLogo {
+  0% {
+    opacity: 0;
+    transform: scale(2.45) rotate(-8deg);
+    filter: brightness(2.6) blur(8px) drop-shadow(0 0 0 rgba(0, 0, 0, 0))
+      drop-shadow(0 0 0 rgba(0, 0, 0, 0));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.93) rotate(0deg);
+    filter: brightness(1.16) blur(0) drop-shadow(0 18px 34px rgba(2, 5, 10, 0.6))
+      drop-shadow(0 0 28px rgba(53, 197, 82, 0.42));
+  }
+  76% { transform: scale(1.05); }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1) blur(0) drop-shadow(0 18px 34px rgba(2, 5, 10, 0.6))
+      drop-shadow(0 0 28px rgba(53, 197, 82, 0.42));
+  }
+}
+@keyframes introFlash {
+  0% { opacity: 0; }
+  16% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes introStreak {
+  0% { transform: translateX(-130%) skewX(-18deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(280%) skewX(-18deg); opacity: 0; }
+}
+@keyframes introPulse {
+  0% { opacity: 0.95; transform: scale(0.55); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+@keyframes introSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes introHaloOut {
+  to { opacity: 0; }
+}
+@keyframes introGlowOut {
+  to { opacity: 0; }
+}
+@keyframes introBreathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.76; transform: scale(1.06); }
+}
+@keyframes introWordmark {
+  0% { opacity: 0; transform: translateY(12px); clip-path: inset(0 100% 0 0); }
+  100% { opacity: 1; transform: translateY(0); clip-path: inset(0 0 0 0); }
+}
+@keyframes introSheen {
+  0% { opacity: 0; transform: translateX(-130%) skewX(-12deg); }
+  14% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(130%) skewX(-12deg); }
+}
+@keyframes introPitch {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes introSparkle {
+  0%, 100% { opacity: 0; transform: scale(0.5); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+@keyframes introShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-7px, 4px); }
+  40% { transform: translate(7px, -4px); }
+  60% { transform: translate(-5px, 3px); }
+  80% { transform: translate(4px, -2px); }
 }
 
 /* ---------- Animations ---------- */
@@ -3069,61 +3371,6 @@ a.card:hover {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
-@keyframes introBarTop {
-  from { transform: translateY(-100%); }
-  to { transform: translateY(0); }
-}
-@keyframes introBarBottom {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-@keyframes introGlow {
-  from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
-  to { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
-}
-@keyframes introPresents {
-  0% { opacity: 0; letter-spacing: 10px; }
-  20% { opacity: 1; letter-spacing: 6px; }
-  70% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes introLogo {
-  0% { opacity: 0; transform: scale(3.1) rotate(-7deg); filter: brightness(2.6) blur(2px); }
-  55% { opacity: 1; transform: scale(0.94); filter: brightness(1.1) blur(0); }
-  78% { transform: scale(1.05); }
-  100% { opacity: 1; transform: scale(1); filter: brightness(1); }
-}
-@keyframes introFlash {
-  0% { opacity: 0; }
-  45% { opacity: 0; }
-  60% { opacity: 0.95; }
-  100% { opacity: 0; }
-}
-@keyframes introStreak {
-  0% { transform: translateX(-130%) skewX(-18deg); opacity: 0; }
-  20% { opacity: 1; }
-  100% { transform: translateX(260%) skewX(-18deg); opacity: 0; }
-}
-@keyframes introWordmark {
-  from { opacity: 0; transform: translateY(26px); letter-spacing: 0.6em; }
-  to { opacity: 1; transform: translateY(0); letter-spacing: 0.22em; }
-}
-@keyframes introTagline {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes introSparkle {
-  0%, 100% { opacity: 0; transform: scale(0.5); }
-  50% { opacity: 1; transform: scale(1.25); }
-}
-@keyframes introShake {
-  0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(-6px, 3px); }
-  40% { transform: translate(6px, -3px); }
-  60% { transform: translate(-4px, 2px); }
-  80% { transform: translate(4px, -2px); }
-}
-
 /* ---------- Responsive tweaks ---------- */
 @media (max-width: 640px) {
   .form__row { grid-template-columns: 1fr; }

@@ -13,6 +13,17 @@ The canonical tokens live in `src/index.css` under `:root`:
 - `--type-*`, `--space-section`, `--content-max`, `--focus-ring`: responsive type, rhythm, content bounds, and accessible interaction.
 - `--brand-*` aliases provide semantic names for new components without changing established styles.
 
+## Brand motion
+
+The opening titles (`src/components/AppIntro.jsx` + the `App intro` block in
+`src/index.css`) are the one full-screen brand moment. They use the official
+Seedwel mark and the official SEEDWEL HUB lockup (never text-only stand-ins),
+recoloured only for the dark surface, and take their timing from the
+`INTRO_TIMELINE` tokens shared with CSS (`--intro-*`). Any change to them must
+keep the sequence skippable (Skip button, click/tap, any key), bypassed for
+`prefers-reduced-motion`, and limited to the home route once per session —
+`scripts/verify-intro.mjs` enforces those promises.
+
 ## Component conventions
 
 Prefer existing shared components in `src/components/` (`Button`, `Badge`, `ProductCard`, `ServiceCard`, `BusinessCard`, `PageState`, `Spinner`, `Image`, `Icon`, `Skeleton`, and the form classes) before adding a new visual pattern. Reuse the existing `.container`, `.page`, `.section`, `.grid`, `.card`, `.panel`, and `.form__*` layout classes. Any new component should define loading, empty, error, focus, and narrow-screen states where relevant.

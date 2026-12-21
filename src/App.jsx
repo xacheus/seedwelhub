@@ -1,10 +1,11 @@
-import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
 import Spinner from './components/Spinner';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useAuth } from './contexts/AuthContext';
+import { APP_ORIGIN } from './utils/constants';
 
 // Page components are lazy-loaded so the initial JavaScript bundle only loads
 // the shell + the route the user actually visits. The layouts stay eager because
@@ -84,12 +85,53 @@ function RequireAuth({ children }) {
   return children;
 }
 
-// Guards the admin section.
+// Protects admin routes with both the live Firestore role and a server-side
+// Firebase Admin SDK check. Firestore rules remain the final data boundary.
 function RequireAdmin({ children }) {
   const { user, loading, isAdmin } = useAuth();
-  if (loading) return <PageLoader />;
+  const [serverAllowed, setServerAllowed] = useState(false);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setServerAllowed(false);
+    if (!user || !isAdmin) {
+      setChecking(false);
+      return () => { active = false; };
+    }
+    setChecking(true);
+    Promise.resolve(user.getIdToken())
+      .then((token) => {
+        const apiOrigin = window.location.origin === 'https://localhost' ? APP_ORIGIN : '';
+        return fetch(`${apiOrigin}/api/admin-access`, {
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+      })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (active) setServerAllowed(response.ok && result.ok === true && result.uid === user.uid);
+      })
+      .catch(() => { if (active) setServerAllowed(false); })
+      .finally(() => { if (active) setChecking(false); });
+    return () => { active = false; };
+  }, [user, isAdmin]);
+
+  if (loading || (isAdmin && checking)) return <PageLoader />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!isAdmin) return <Navigate to="/profile" replace />;
+  if (!isAdmin || !serverAllowed) {
+    return (
+      <div className="container page">
+        <section className="access-denied panel" role="alert">
+          <span className="access-denied__icon" aria-hidden="true">⊘</span>
+          <p className="eyebrow">RESTRICTED AREA</p>
+          <h1 className="panel__title">Access denied</h1>
+          <p className="text-muted">Your account is not authorised to access the administrator dashboard. If you believe this is an error, contact Seedwel support.</p>
+          <Link className="btn btn--primary" to="/profile">Back to my profile</Link>
+        </section>
+      </div>
+    );
+  }
   return children;
 }
 

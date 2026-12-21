@@ -65,10 +65,14 @@ export function AuthProvider({ children }) {
 
       // Auth state can re-emit for the same user (e.g. after email
       // verification) — only (re)subscribe when the signed-in user changes.
+      // Clear prior identity/privileges before switching accounts so an admin
+      // session can never flash through on a newly authenticated buyer session.
       if (currentUid === firebaseUser.uid) {
-        setLoading(false);
         return;
       }
+      setLoading(true);
+      setProfile(null);
+      setBusinesses([]);
       currentUid = firebaseUser.uid;
 
       // Realtime subscription to the user's own Firestore document, so any

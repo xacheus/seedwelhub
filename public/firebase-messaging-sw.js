@@ -77,3 +77,125 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+
+// ===========================================================================
+// App-shell + media caching (low-data / offline support).
+//
+// This worker doubles as the app's service worker. Keeping the caching logic in
+// the SAME root-scoped worker as Firebase Messaging is deliberate: registering a
+// second root-scoped SW would fight FCM for control of the page and break push
+// notifications. A single worker handles both.
+//
+// Strategy:
+//   • App shell (HTML, manifest, icons) is precached and served network-first
+//     for navigations, with the cached shell as the offline fallback — so the
+//     marketplace opens even with no signal.
+//   • Cloudinary images are cached-first (stale-while-revalidate) so product,
+//     business and avatar photos are not re-downloaded on every visit.
+//   • Hashed build assets (/assets/*) are immutable and cached-first.
+//   • Cross-origin API/Firestore requests are left untouched (handled by the
+//     network) so live data always stays fresh.
+// ===========================================================================
+
+const CACHE_NAME = 'seedwel-assets-v1';
+const SHELL_URLS = [
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/favicon.png',
+  '/icon-192.png',
+  '/icon-512.png',
+];
+// Cap cached images so a long browsing session cannot exhaust storage quota.
+const MAX_CACHED_MEDIA = 200;
+
+async function cachePut(request, response) {
+  if (!response) return;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(request, response);
+    // Evict oldest media entries once we pass the cap.
+    const keys = await cache.keys();
+    if (keys.length > MAX_CACHED_MEDIA) {
+      const stale = keys
+        .filter((k) => /res\.cloudinary\.com|^\/assets\//.test(k.url))
+        .slice(0, keys.length - MAX_CACHED_MEDIA);
+      await Promise.all(stale.map((k) => cache.delete(k)));
+    }
+  } catch {
+    /* quota or serialization error — ignore, the network copy still works */
+  }
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(SHELL_URLS.map((u) => cache.add(u).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  const isNavigation = request.mode === 'navigate';
+
+  // Navigations: network-first, fall back to the cached app shell when offline.
+  if (isNavigation) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) cachePut('/index.html', response.clone());
+          return response;
+        })
+        .catch(() => caches.match(request) || caches.match('/index.html'))
+    );
+    return;
+  }
+
+  // Cloudinary media: cache-first with background refresh (stale-while-revalidate).
+  if (url.hostname === 'res.cloudinary.com') {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const network = fetch(request)
+          .then((response) => {
+            cachePut(request, response.clone());
+            return response;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
+    );
+    return;
+  }
+
+  // Same-origin immutable build assets: cache-first with background refresh.
+  if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const network = fetch(request)
+          .then((response) => {
+            if (response && response.status === 200) cachePut(request, response.clone());
+            return response;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
+    );
+    return;
+  }
+
+  // Everything else (API, Firestore, etc.) goes straight to the network.
+});

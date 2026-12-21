@@ -11,15 +11,17 @@ import { CartProvider } from './contexts/CartContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import './index.css';
 
-// Register the FCM service worker (safe even when unsupported).
-if ('serviceWorker' in navigator) {
+// Register the app service worker (safe even when unsupported). The same worker
+// file also powers Firebase Cloud Messaging, so this single registration gives
+// every visitor the offline app shell + image cache (big data saver on repeat
+// visits) without conflicting with push notifications. We wait for `load` so it
+// never competes with first paint, and only do it in production builds to keep
+// the dev server's hot-reload behaviour clean.
+if ('serviceWorker' in navigator && typeof import.meta !== 'undefined' && import.meta.env?.PROD) {
   window.addEventListener('load', () => {
-    // firebase-messaging-sw.js is registered lazily by firebase/messaging when a
-    // token is requested. We don't force-register here; the messaging module
-    // handles it. This is just a best-effort attach.
-    if (typeof Notification !== 'undefined') {
-      // no-op; service worker registration handled in messaging.js
-    }
+    navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(() => {
+      /* SW is a progressive enhancement — the app works fully without it */
+    });
   });
 }
 

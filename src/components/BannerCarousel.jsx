@@ -375,6 +375,7 @@ export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
                   style={{ objectPosition: slide.objectPosition }}
                   draggable={false}
                   loading={i === index ? 'eager' : 'lazy'}
+                  fetchPriority={i === index ? 'high' : 'low'}
                   decoding="async"
                 />
               )}

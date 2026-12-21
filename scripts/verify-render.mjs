@@ -246,6 +246,23 @@ check('MessageBubble renders media types: file, voice, sticker, location', () =>
   assert.match(location, /google\.com\/maps/);
 });
 
+check('MessageBubble linkifies shared URLs into tappable anchors', () => {
+  const out = render(h(MessageBubble, {
+    ...bubbleProps,
+    message: {
+      id: 'm9', senderId: 'u2', type: 'text',
+      text: 'Listing is up: https://seedwelhub.test/product/42 — take a look.',
+      createdAt: stamp(now), readBy: ['u1', 'u2'],
+    },
+    senderName: 'Bob', own: false, showSender: true,
+  }));
+  assert.match(out, /<a[^>]*class="chat-link"[^>]*href="https:\/\/seedwelhub\.test\/product\/42"/);
+  assert.match(out, /target="_blank"/);
+  assert.match(out, /noreferrer noopener/);
+  // Sentence punctuation stays outside the link.
+  assert.ok(!/href="[^"]*42 —/.test(out), 'the dash must not be part of the URL');
+});
+
 check('deleted and system messages render their special shapes', () => {
   const deleted = render(h(MessageBubble, { ...bubbleProps, message: { id: 'x', senderId: 'u1', deleted: true, type: 'text', createdAt: stamp(now) }, own: true, showSender: true }));
   assert.match(deleted, /This message was deleted/);
@@ -279,18 +296,22 @@ check('MessageList separates days, marks unread, and shows the typing row', () =
 check('ChatHeader renders the full fixed action bar', () => {
   const out = render(h(ChatHeader, {
     title: 'Bob', subtitle: 'Online', avatarSrc: '',
-    menuItems: [{ icon: '🔍', label: 'Search', onClick: () => {} }, { divider: true }, { icon: '🚩', label: 'Report', onClick: () => {}, danger: true }],
-    onOpenMenuDrawer: () => {}, onOpenInfo: () => {}, onToggleMute: () => {}, onStartCall: () => {},
+    menuItems: [{ icon: 'search', label: 'Search', onClick: () => {} }, { divider: true }, { icon: 'flag', label: 'Report', onClick: () => {}, danger: true }],
+    onBack: () => {}, onOpenMenuDrawer: () => {}, onOpenInfo: () => {}, onToggleMute: () => {},
     pinnedMessage: sampleMessages[1], onUnpin: () => {}, onJumpToMessage: () => {},
   }));
   assert.match(out, /Bob/);
   assert.match(out, /Online/);
-  assert.match(out, /aria-label="Open conversations menu"/);
-  assert.match(out, /aria-label="Voice call"/);
-  assert.match(out, /aria-label="Video call"/);
+  assert.match(out, /chat-header__status--online/); // online dot on the status line
+  assert.match(out, /aria-label="Back to conversations"/); // back to the inbox
   assert.match(out, /aria-label="Mute notifications"/);
   assert.match(out, /aria-label="More options"/);
   assert.match(out, /chat-pinned/); // pinned banner present
+  // Calls are not implemented in this release — the header must not offer
+  // voice/video buttons that only show a "not available" toast.
+  assert.ok(!/aria-label="Voice call"/.test(out), 'no voice-call button');
+  assert.ok(!/aria-label="Video call"/.test(out), 'no video-call button');
+  assert.ok(!/Open conversations menu/.test(out), 'no second nav drawer button — back replaces it');
 });
 
 check('ChatComposer renders idle, reply, edit and disabled states', () => {

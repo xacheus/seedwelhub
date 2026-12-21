@@ -1,27 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EmojiPicker from './EmojiPicker';
+import Icon from '../Icon';
 import useVoiceRecorder from './useVoiceRecorder';
 import { formatDuration, messagePreview } from '../../utils/chat';
 
 // ---------------------------------------------------------------------------
 // The fixed composer at the bottom of the chat.
 //
-//   😊  📎  [ Type a message… ]            🎤   ← idle
-//   😊  📎  [ Type a message… ]            ➤   ← while typing
-//   🔒   ● REC 0:42   🗑️   ➤                  ← recording
+//   😀  📎  [ Type a message… ]            🎤   ← idle   (SVG controls)
+//   😀  📎  [ Type a message… ]            ➤   ← while typing
+//   🔒   ● REC 0:42   🗑   ➤                    ← recording
 //
 // Also hosts the reply preview strip (above the input), the edit strip, the
 // @mention suggester (groups) and the attachment menu. The composer never
 // disappears when the message list grows — the workspace fixes it in place.
+// The row keeps a fixed order (emoji · attach · input · mic/send) so icons can
+// never overlap the field, and the field auto-grows to ~5 lines.
 // ---------------------------------------------------------------------------
 
 const ATTACH_ITEMS = [
-  { id: 'image', icon: '🖼️', label: 'Photo' },
-  { id: 'video', icon: '🎥', label: 'Video' },
-  { id: 'camera', icon: '📷', label: 'Camera' },
-  { id: 'file', icon: '📄', label: 'Document' },
-  { id: 'location', icon: '📍', label: 'Location' },
-  { id: 'share', icon: '🧾', label: 'Order / product / quotation' },
+  { id: 'image', icon: 'image', label: 'Photo' },
+  { id: 'video', icon: 'video', label: 'Video' },
+  { id: 'camera', icon: 'camera', label: 'Camera' },
+  { id: 'file', icon: 'file', label: 'Document' },
+  { id: 'location', icon: 'location', label: 'Location' },
+  { id: 'share', icon: 'receipt', label: 'Order / product / quotation' },
 ];
 
 export default function ChatComposer({
@@ -205,26 +208,26 @@ export default function ChatComposer({
     <footer className={`chat-composer${disabled ? ' chat-composer--disabled' : ''}`}>
       {replyTo && !editing && (
         <div className="chat-context-strip">
-          <span className="chat-context-strip__icon" aria-hidden="true">↩️</span>
+          <span className="chat-context-strip__icon" aria-hidden="true"><Icon name="reply" size={16} /></span>
           <span className="chat-context-strip__body">
             <small>Replying to {replyTo.name}</small>
             {replyTo.preview}
           </span>
           <button type="button" className="chat-context-strip__close" onClick={onCancelReply} aria-label="Cancel reply">
-            ✕
+            <Icon name="close" size={14} />
           </button>
         </div>
       )}
 
       {editing && (
         <div className="chat-context-strip chat-context-strip--edit">
-          <span className="chat-context-strip__icon" aria-hidden="true">✏️</span>
+          <span className="chat-context-strip__icon" aria-hidden="true"><Icon name="edit" size={16} /></span>
           <span className="chat-context-strip__body">
             <small>Editing message</small>
             {messagePreview(editing)}
           </span>
           <button type="button" className="chat-context-strip__close" onClick={() => { onCancelEdit && onCancelEdit(); setText(''); }} aria-label="Cancel editing">
-            ✕
+            <Icon name="close" size={14} />
           </button>
         </div>
       )}
@@ -239,7 +242,7 @@ export default function ChatComposer({
             title={recorder.locked ? 'Recording locked — tap to unlock' : 'Lock recording (hands-free)'}
             aria-label="Lock recording"
           >
-            🔒
+            <Icon name="lock" size={17} />
           </button>
           <span className={`chat-recorder__dot${recorder.state === 'recording' ? ' chat-recorder__dot--live' : ''}`} aria-hidden="true" />
           <span className="chat-recorder__timer">
@@ -251,7 +254,7 @@ export default function ChatComposer({
             onClick={() => (recorder.state === 'paused' ? recorder.resume() : recorder.pause())}
             aria-label={recorder.state === 'paused' ? 'Resume recording' : 'Pause recording'}
           >
-            {recorder.state === 'paused' ? '▶' : '⏸'}
+            <Icon name={recorder.state === 'paused' ? 'play' : 'pause'} size={15} />
           </button>
           <button
             type="button"
@@ -260,7 +263,7 @@ export default function ChatComposer({
             aria-label="Discard recording"
             title="Discard"
           >
-            🗑️
+            <Icon name="trash" size={16} />
           </button>
           <button
             type="button"
@@ -269,7 +272,7 @@ export default function ChatComposer({
             aria-label="Send voice message"
             title="Send"
           >
-            ➤
+            <Icon name="send" size={16} />
           </button>
         </div>
       ) : (
@@ -284,7 +287,7 @@ export default function ChatComposer({
                 aria-expanded={emojiOpen}
                 disabled={disabled}
               >
-                😊
+                <Icon name="smile" size={21} />
               </button>
               {emojiOpen && (
                 <div className="chat-composer__popover">
@@ -310,7 +313,7 @@ export default function ChatComposer({
                 aria-expanded={attachOpen}
                 disabled={disabled}
               >
-                📎
+                <Icon name="paperclip" size={20} />
               </button>
               {attachOpen && (
                 <div className="chat-composer__popover chat-composer__popover--menu">
@@ -330,19 +333,19 @@ export default function ChatComposer({
                       >
                         {item.id === 'image' && (
                           <label className="chat-attach-menu__label">
-                            <span aria-hidden="true">{item.icon}</span> {item.label}
+                            <span aria-hidden="true"><Icon name={item.icon} size={17} /></span> {item.label}
                             <input type="file" accept="image/*" hidden onChange={(e) => handleFileChange(e, 'image')} />
                           </label>
                         )}
                         {item.id === 'video' && (
                           <label className="chat-attach-menu__label">
-                            <span aria-hidden="true">{item.icon}</span> {item.label}
+                            <span aria-hidden="true"><Icon name={item.icon} size={17} /></span> {item.label}
                             <input type="file" accept="video/*" hidden onChange={(e) => handleFileChange(e, 'video')} />
                           </label>
                         )}
                         {item.id === 'file' && (
                           <label className="chat-attach-menu__label">
-                            <span aria-hidden="true">{item.icon}</span> {item.label}
+                            <span aria-hidden="true"><Icon name={item.icon} size={17} /></span> {item.label}
                             <input
                               type="file"
                               hidden
@@ -353,7 +356,7 @@ export default function ChatComposer({
                         )}
                         {(item.id === 'location' || item.id === 'camera' || item.id === 'share') && (
                           <>
-                            <span aria-hidden="true">{item.icon}</span> {item.label}
+                            <span aria-hidden="true"><Icon name={item.icon} size={17} /></span> {item.label}
                           </>
                         )}
                       </button>
@@ -440,7 +443,7 @@ export default function ChatComposer({
               disabled={disabled || sending || !text.trim()}
               aria-label={editing ? 'Save edit' : 'Send message'}
             >
-              ➤
+              <Icon name="send" size={18} />
             </button>
           ) : (
             <button
@@ -453,7 +456,7 @@ export default function ChatComposer({
               aria-label="Hold to record a voice message"
               title="Hold to record"
             >
-              🎤
+              <Icon name="mic" size={20} />
             </button>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import Image from '../Image';
+import Icon from '../Icon';
 import ChatVideo from './ChatVideo';
 import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMenu';
 import {
@@ -101,7 +102,7 @@ function VoicePlayer({ message, own }) {
         onClick={toggle}
         aria-label={playing ? 'Pause voice message' : 'Play voice message'}
       >
-        {playing ? '⏸' : '▶'}
+        <Icon name={playing ? 'pause' : 'play'} size={14} />
       </button>
       <div className="chat-voice__body">
         <div
@@ -159,13 +160,54 @@ function LocationCard({ location, own }) {
       target="_blank"
       rel="noreferrer noopener"
     >
-      <span className="chat-location__pin" aria-hidden="true">📍</span>
+      <span className="chat-location__pin" aria-hidden="true"><Icon name="location" size={20} /></span>
       <span className="chat-location__body">
         <strong>{label}</strong>
         {coords && <small>{coords} — open in Google Maps ↗</small>}
       </span>
     </a>
   );
+}
+
+/** Wraps bare http(s) URLs in anchors so shared links are tappable. */
+function Linkified({ text }) {
+  if (!text) return null;
+  const out = [];
+  const re = /https?:\/\/[^\s]+/g;
+  let last = 0;
+  let match;
+  let key = 0;
+  while ((match = re.exec(text)) !== null) {
+    let url = match[0];
+    let trailing = '';
+    // Keep sentence punctuation outside the link.
+    while (/[.,;:!?)\]'"…]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    if (!url) {
+      if (match.index > last) out.push(text.slice(last, match.index));
+      out.push(match[0]);
+      last = match.index + match[0].length;
+      continue;
+    }
+    if (match.index > last) out.push(text.slice(last, match.index));
+    out.push(
+      <a
+        key={`link-${key++}`}
+        className="chat-link"
+        href={url}
+        target="_blank"
+        rel="noreferrer noopener"
+      >
+        {url}
+      </a>
+    );
+    if (trailing) out.push(trailing);
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return <>{out}</>;
 }
 
 function TextBody({ text, memberNames, searchTerm }) {
@@ -178,7 +220,11 @@ function TextBody({ text, memberNames, searchTerm }) {
         ) : (
           <span key={i}>
             {matchSegments(segment.text, searchTerm).map((part, j) =>
-              part.match ? <mark key={j} className="chat-search-hit">{part.text}</mark> : part.text
+              part.match ? (
+                <mark key={j} className="chat-search-hit">{part.text}</mark>
+              ) : (
+                <Linkified key={j} text={part.text} />
+              )
             )}
           </span>
         )
@@ -370,12 +416,12 @@ export default function MessageBubble({
                   target="_blank"
                   rel="noreferrer noopener"
                 >
-                  <span className="chat-file__icon" aria-hidden="true">📄</span>
+                  <span className="chat-file__icon" aria-hidden="true"><Icon name="file" size={20} /></span>
                   <span className="chat-file__body">
                     <strong>{message.mediaName || 'Document'}</strong>
                     <small>{formatBytes(message.mediaSize || message.mediaBytes)}</small>
                   </span>
-                  <span className="chat-file__download" aria-hidden="true">⬇</span>
+                  <span className="chat-file__download" aria-hidden="true"><Icon name="arrowDown" size={15} /></span>
                 </a>
               )}
 
@@ -395,7 +441,9 @@ export default function MessageBubble({
                 {message.edited && <span className="chat-bubble__edited">edited</span>}
                 <span className="chat-bubble__time">{messageTime(message.createdAt)}</span>
                 {message.pending ? (
-                  <span className="chat-ticks chat-ticks--pending" title="Sending…">🕓</span>
+                  <span className="chat-ticks chat-ticks--pending" title="Sending…">
+                    <Icon name="clock" size={12} />
+                  </span>
                 ) : (
                   <Tick status={status} title={receiptTitle} />
                 )}
@@ -410,7 +458,7 @@ export default function MessageBubble({
               aria-label="Message options"
               aria-expanded={menuOpen}
             >
-              ⋮
+              <Icon name="moreVertical" size={16} strokeWidth={2.4} />
             </button>
           </div>
         )}
@@ -451,35 +499,35 @@ export default function MessageBubble({
           ))}
         </div>
         <ChatMenuDivider />
-        <ChatMenuItem icon="↩️" label="Reply" onClick={() => { onReply && onReply(); setMenuOpen(false); }} />
-        <ChatMenuItem icon="⏪" label="Forward" onClick={() => { onForward && onForward(message); setMenuOpen(false); }} />
+        <ChatMenuItem icon="reply" label="Reply" onClick={() => { onReply && onReply(); setMenuOpen(false); }} />
+        <ChatMenuItem icon="arrowRight" label="Forward" onClick={() => { onForward && onForward(message); setMenuOpen(false); }} />
         <ChatMenuItem
-          icon="📋"
+          icon="copy"
           label={isLocation ? 'Copy location' : 'Copy'}
           onClick={handleCopy}
           disabled={!message.text && !message.mediaName && !message.mediaUrl && !isLocation}
         />
         <ChatMenuItem
-          icon={starred ? '★' : '☆'}
+          icon="star"
           label={starred ? 'Unstar message' : 'Star message'}
           onClick={() => { onStar && onStar(!starred); setMenuOpen(false); }}
         />
         {canPin && (
           <ChatMenuItem
-            icon="📌"
+            icon="pin"
             label={message.pinned ? 'Unpin message' : 'Pin message'}
             onClick={() => { onPin && onPin(!message.pinned); setMenuOpen(false); }}
           />
         )}
         {canEdit && (
-          <ChatMenuItem icon="✏️" label="Edit message" onClick={() => { onEdit && onEdit(); setMenuOpen(false); }} />
+          <ChatMenuItem icon="edit" label="Edit message" onClick={() => { onEdit && onEdit(); setMenuOpen(false); }} />
         )}
         <ChatMenuDivider />
         {canDelete && (
-          <ChatMenuItem icon="🗑️" label="Delete" danger onClick={() => { onDelete && onDelete(); setMenuOpen(false); }} />
+          <ChatMenuItem icon="trash" label="Delete" danger onClick={() => { onDelete && onDelete(); setMenuOpen(false); }} />
         )}
         {canReport && (
-          <ChatMenuItem icon="🚩" label="Report message" danger onClick={() => { onReport && onReport(); setMenuOpen(false); }} />
+          <ChatMenuItem icon="flag" label="Report message" danger onClick={() => { onReport && onReport(); setMenuOpen(false); }} />
         )}
       </ChatMenu>
     </div>

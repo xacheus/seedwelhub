@@ -8,11 +8,13 @@ import {
   useState,
 } from 'react';
 import MessageBubble from './MessageBubble';
+import Icon from '../Icon';
 import {
   dayKey,
   findUnreadDividerIndex,
   groupMessagesByDay,
 } from '../../utils/chat';
+import { timestampMillis } from '../../utils/format';
 
 // ---------------------------------------------------------------------------
 // The message container — the ONLY vertically scrollable area in the whole
@@ -72,6 +74,9 @@ const MessageList = forwardRef(function MessageList(
   const seenIdsRef = useRef(new Set());
   const placedRef = useRef(false); // initial placement done (with content)
   const prevCountRef = useRef(0);
+  // Watermark of the newest message ever rendered. Anything older arriving
+  // later is HISTORY loaded through pagination — never a "new message".
+  const newestMsRef = useRef(-Infinity);
   const [highlightId, setHighlightId] = useState(null);
   const highlightTimer = useRef(null);
 
@@ -135,15 +140,21 @@ const MessageList = forwardRef(function MessageList(
 
   useEffect(() => {
     const count = allMessages.length;
-    const grew = count > prevCountRef.current;
+    // Ids never rendered before. Computed on EVERY run (not only when the
+    // count grows): an incoming message landing in the same batch as an
+    // optimistic send reconciling nets out to the same count but is still new.
     const freshIds = [];
-
-    if (grew) {
-      for (const m of allMessages) {
-        if (!seenIdsRef.current.has(m.id)) freshIds.push(m);
-      }
+    for (const m of allMessages) {
+      if (!seenIdsRef.current.has(m.id)) freshIds.push(m);
     }
     for (const m of allMessages) seenIdsRef.current.add(m.id);
+
+    const advanceWatermark = () => {
+      for (const m of allMessages) {
+        const ms = timestampMillis(m.createdAt);
+        if (ms && ms > newestMsRef.current) newestMsRef.current = ms;
+      }
+    };
 
     // ---- initial placement -------------------------------------------------
     // Wait for real content (the first render usually happens while messages
@@ -158,6 +169,7 @@ const MessageList = forwardRef(function MessageList(
         return;
       }
       placedRef.current = true;
+      advanceWatermark();
       const unreadIndex = findUnreadDividerIndex(allMessages, viewerId);
       const dividerId = unreadIndex >= 0 ? allMessages[unreadIndex]?.id : null;
       requestAnimationFrame(() => {
@@ -177,14 +189,31 @@ const MessageList = forwardRef(function MessageList(
       return;
     }
 
-    if (grew) {
-      const incoming = freshIds.filter((m) => m.senderId !== viewerId);
-      if (atBottomRef.current) {
+    if (freshIds.length) {
+      // Only messages NEWER than everything seen before count as arrivals —
+      // history pulled in by "Load earlier" must never inflate the new-message
+      // pill or drag the reader to the bottom.
+      const arrivals = freshIds.filter(
+        (m) => (timestampMillis(m.createdAt) || 0) >= newestMsRef.current
+      );
+      const incoming = arrivals.filter((m) => m.senderId !== viewerId);
+      const own = arrivals.filter((m) => m.senderId === viewerId);
+
+      if (own.length) {
+        // Sending always brings the view to the newest message, even when the
+        // reader was browsing older history.
+        requestAnimationFrame(() => scrollToBottom('smooth'));
+        onMessageVisible && onMessageVisible(own);
+      } else if (atBottomRef.current && arrivals.length) {
+        // Viewer is already near the bottom → keep it pinned.
         requestAnimationFrame(() => scrollToBottom('smooth'));
         if (incoming.length) onMessageVisible && onMessageVisible(incoming);
-      } else if (freshIds.length) {
-        onNewMessages && onNewMessages(freshIds.length, incoming.length);
+      } else if (arrivals.length) {
+        // Viewer is reading older messages → do NOT force-scroll; the
+        // workspace shows the "↓ Latest" pill instead.
+        onNewMessages && onNewMessages(arrivals.length, incoming.length);
       }
+      advanceWatermark();
     }
     prevCountRef.current = count;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -279,7 +308,7 @@ const MessageList = forwardRef(function MessageList(
 
       {!loading && !error && allMessages.length === 0 && (
         <div className="chat-body__empty">
-          <span className="chat-body__empty-emoji" aria-hidden="true">💬</span>
+          <span className="chat-body__empty-icon" aria-hidden="true"><Icon name="chat" size={40} /></span>
           <p>{emptyHint}</p>
         </div>
       )}

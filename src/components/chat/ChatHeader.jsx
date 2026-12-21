@@ -1,17 +1,24 @@
 import { useRef, useState } from 'react';
 import Avatar from '../Avatar';
+import Icon from '../Icon';
 import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMenu';
 import { messagePreview } from '../../utils/chat';
 
 // ---------------------------------------------------------------------------
 // The fixed chat header:
 //
-//   ☰ | avatar | Name + status | 🔔 | 📞 | 📹 | ⋮
+//   ← | avatar | Name + status | 🔔 | ⋮
 //
 // It stays visible while messages scroll underneath it in the message list.
-// The ☰ button opens the conversations drawer (quick switch between threads),
-// the avatar/name opens the conversation/group info panel, and ⋮ opens the
-// message settings menu supplied by the workspace.
+// The ← button returns to the conversation list (the marketplace navigation
+// itself lives in the site header and is hidden while a chat owns the screen),
+// the avatar/name opens the conversation/group info panel, the bell toggles
+// notifications for this thread, and ⋮ opens the menu supplied by the
+// workspace (search, media, safety items, quick thread switching, …).
+//
+// Voice / video call buttons are deliberately absent: calling is not
+// implemented in this release, and a control that only shows a toast would be
+// a lie about the product's capabilities.
 // ---------------------------------------------------------------------------
 
 export default function ChatHeader({
@@ -22,34 +29,45 @@ export default function ChatHeader({
   muted = false,
   pinnedMessage = null,
   menuItems = [],
+  backLabel = 'Back to conversations',
+  drawerLabel = 'All conversations',
+  onBack,
   onOpenMenuDrawer,
   onOpenInfo,
   onToggleMute,
-  onStartCall,
   onUnpin,
   onJumpToMessage,
 }) {
   const moreRef = useRef(null);
   const [moreOpen, setMoreOpen] = useState(false);
 
+  const online = !typingLabel && subtitle === 'Online';
+
   return (
     <header className="chat-header">
       <button
         type="button"
-        className="chat-header__icon chat-header__icon--menu"
-        onClick={onOpenMenuDrawer}
-        aria-label="Open conversations menu"
+        className="chat-header__icon chat-header__icon--back"
+        onClick={onBack}
+        aria-label={backLabel}
+        title={backLabel}
       >
-        <span className="chat-header__burger" aria-hidden="true">
-          <span /><span /><span />
-        </span>
+        <Icon name="arrowLeft" size={22} />
       </button>
 
       <button type="button" className="chat-header__identity" onClick={onOpenInfo} title="View details">
         <Avatar src={avatarSrc} name={title} size="sm" />
         <span className="chat-header__titles">
           <span className="chat-header__title">{title}</span>
-          <span className={`chat-header__status${typingLabel ? ' chat-header__status--typing' : ''}`}>
+          <span
+            className={[
+              'chat-header__status',
+              typingLabel ? 'chat-header__status--typing' : '',
+              online ? 'chat-header__status--online' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
             {typingLabel ? `${typingLabel}…` : subtitle}
           </span>
         </span>
@@ -64,25 +82,7 @@ export default function ChatHeader({
           aria-label={muted ? 'Unmute notifications' : 'Mute notifications'}
           title={muted ? 'Unmute notifications' : 'Mute notifications'}
         >
-          {muted ? '🔕' : '🔔'}
-        </button>
-        <button
-          type="button"
-          className="chat-header__icon"
-          onClick={() => onStartCall && onStartCall(false)}
-          aria-label="Voice call"
-          title="Voice call"
-        >
-          📞
-        </button>
-        <button
-          type="button"
-          className="chat-header__icon"
-          onClick={() => onStartCall && onStartCall(true)}
-          aria-label="Video call"
-          title="Video call"
-        >
-          📹
+          <Icon name={muted ? 'bellOff' : 'bell'} size={20} />
         </button>
         <button
           ref={moreRef}
@@ -93,12 +93,18 @@ export default function ChatHeader({
           aria-expanded={moreOpen}
           title="More options"
         >
-          ⋮
+          <Icon name="moreVertical" size={20} strokeWidth={2.4} />
         </button>
       </div>
 
       <ChatMenu open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreRef} width={250}>
         <ChatMenuTitle>Message settings</ChatMenuTitle>
+        {onOpenMenuDrawer && (
+          <>
+            <ChatMenuItem icon="chat" label={drawerLabel} onClick={() => { setMoreOpen(false); onOpenMenuDrawer(); }} />
+            <ChatMenuDivider />
+          </>
+        )}
         {menuItems.map((item, index) =>
           item.divider ? (
             <ChatMenuDivider key={`divider-${index}`} />
@@ -126,7 +132,7 @@ export default function ChatHeader({
           onClick={() => onJumpToMessage && onJumpToMessage(pinnedMessage.id)}
           title="Jump to pinned message"
         >
-          <span className="chat-pinned__icon" aria-hidden="true">📌</span>
+          <span className="chat-pinned__icon" aria-hidden="true"><Icon name="pin" size={14} /></span>
           <span className="chat-pinned__preview">
             <small>Pinned</small>
             {messagePreview(pinnedMessage)}
@@ -142,7 +148,7 @@ export default function ChatHeader({
                 onUnpin();
               }}
             >
-              ✕
+              <Icon name="close" size={13} />
             </span>
           )}
         </button>

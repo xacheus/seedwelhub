@@ -839,23 +839,16 @@ a.card:hover {
 }
 
 /* ---------- Notification popover ----------
-   Mobile-first: the panel is fixed and centred horizontally below the
-   header, so it can never spill past the left/right edges of a small
-   screen. Anchoring it to the bell (which sits at the right edge of the
-   header, next to the account button) pushed its left edge off-screen on
-   phones, where `body { overflow-x: hidden }` then clipped the content
-   invisibly. On wider screens the panel anchors below the bell instead.
-   No ancestor of the bell (.site-header, .site-header__inner,
-   .site-header__actions) sets overflow: hidden, so nothing clips it once
-   it is sized to the viewport. */
+   The panel is rendered in a body portal and positioned against the viewport
+   from the bell's measured bounds. This avoids the sticky header's
+   backdrop-filter containing block and guarantees viewport-safe placement. */
 .notif-bell { position: relative; }
 .notif-pop {
   position: fixed;
   top: calc(var(--header-h) + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(100vw - 24px);
-  max-width: 400px;
+  left: 12px;
+  width: min(400px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   max-height: calc(100vh - var(--header-h) - 24px);
   max-height: calc(100dvh - var(--header-h) - 24px);
   display: flex;
@@ -865,19 +858,8 @@ a.card:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
-  z-index: 200;
+  z-index: 1200;
   overflow: hidden;
-}
-@media (min-width: 641px) {
-  .notif-pop {
-    position: absolute;
-    top: calc(100% + 10px);
-    left: auto;
-    right: 0;
-    transform: none;
-    width: 360px;
-    max-width: calc(100vw - 24px);
-  }
 }
 .notif-pop__head {
   display: flex;

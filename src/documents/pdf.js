@@ -106,21 +106,57 @@ export async function generateDocumentPdf(doc, { download = true } = {}) {
   // ---- Meta grid (two columns) ----
   pdf.setLineWidth(0.6);
   const metaColumnWidth = contentWidth / 2;
-  doc.meta.forEach((entry, index) => {
-    const column = index % 2;
-    const x = MARGIN + column * metaColumnWidth;
-    if (column === 0 && index > 0) y += 15;
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(...GREY);
-    pdf.text(String(entry.label).toUpperCase(), x, y);
-    pdf.setFont('helvetica', entry.strong ? 'bold' : 'normal');
-    pdf.setFontSize(10);
-    pdf.setTextColor(...NAVY);
-    const value = entry.isDate ? formatDate(entry.value) : String(entry.value || '—');
-    pdf.text(pdf.splitTextToSize(value, metaColumnWidth - 16)[0], x, y + 12);
-  });
-  y += 34;
+  // Each meta entry is a label with its value underneath, so a row needs
+  // label->value distance plus room for every wrapped value line before the
+  // next row's labels. Advancing by less than that (the old code added only
+  // 15pt per row, and drew just the first wrapped line of each value) printed
+  // row two's labels straight on top of row one's values and silently
+  // dropped the rest of any value that wrapped.
+  const META_LABEL_GAP = 12;
+  const META_LABEL_LINE_HEIGHT = 10;
+  const META_VALUE_LINE_HEIGHT = 12;
+  const META_ROW_GAP = 16;
+  for (let index = 0; index < doc.meta.length; index += 2) {
+    const row = doc.meta.slice(index, index + 2);
+    // Measure first — wrapping depends on the active font — so the row
+    // height (and any page break) is settled before anything is drawn.
+    const measured = row.map((entry) => {
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8.5);
+      const labelLines = pdf.splitTextToSize(
+        String(entry.label).toUpperCase(),
+        metaColumnWidth - 16
+      );
+      pdf.setFont('helvetica', entry.strong ? 'bold' : 'normal');
+      pdf.setFontSize(10);
+      const value = entry.isDate ? formatDate(entry.value) : String(entry.value || '—');
+      const valueLines = pdf.splitTextToSize(value, metaColumnWidth - 16);
+      return { entry, labelLines, valueLines };
+    });
+    // Distance from this row's label baseline to its deepest value baseline.
+    const rowHeight = Math.max(
+      ...measured.map(
+        ({ labelLines, valueLines }) =>
+          (labelLines.length - 1) * META_LABEL_LINE_HEIGHT +
+          META_LABEL_GAP +
+          (valueLines.length - 1) * META_VALUE_LINE_HEIGHT
+      )
+    );
+    ensureSpace(rowHeight + META_ROW_GAP);
+    measured.forEach(({ entry, labelLines, valueLines }, column) => {
+      const x = MARGIN + column * metaColumnWidth;
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(...GREY);
+      pdf.text(labelLines, x, y);
+      pdf.setFont('helvetica', entry.strong ? 'bold' : 'normal');
+      pdf.setFontSize(10);
+      pdf.setTextColor(...NAVY);
+      pdf.text(valueLines, x, y + (labelLines.length - 1) * META_LABEL_LINE_HEIGHT + META_LABEL_GAP);
+    });
+    y += rowHeight + META_ROW_GAP;
+  }
+  if (doc.meta.length) y += 6;
 
   // ---- Parties ----
   ensureSpace(110);
@@ -135,8 +171,12 @@ export async function generateDocumentPdf(doc, { download = true } = {}) {
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(11);
     pdf.setTextColor(...NAVY);
-    pdf.text(pdf.splitTextToSize(data.name || '—', partyWidth), x, py);
-    py += 14;
+    const nameLines = pdf.splitTextToSize(data.name || '—', partyWidth);
+    pdf.text(nameLines, x, py);
+    // Advance past every wrapped line of the name (11pt text steps ~13pt per
+    // line), not just the first — otherwise the detail lines below a wrapped
+    // name print on top of its second line.
+    py += 14 + (nameLines.length - 1) * 13;
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(9);
     pdf.setTextColor(...GREY);

@@ -63,7 +63,11 @@ export default function Header() {
             <Link to="/cart" className="header-cart-btn" aria-label={`Shopping cart, ${count} item${count === 1 ? '' : 's'}`}>
               <span aria-hidden="true">🛒</span>
               <span className="header-cart-btn__label">Cart</span>
-              {count > 0 && <span className="header-cart-btn__count">{count > 99 ? '99+' : count}</span>}
+              {count > 0 && (
+                <span key={count} className="header-cart-btn__count">
+                  {count > 99 ? '99+' : count}
+                </span>
+              )}
             </Link>
             {user ? (
               <>

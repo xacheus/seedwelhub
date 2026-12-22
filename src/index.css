@@ -51,6 +51,13 @@
   --gutter: clamp(16px, 4vw, 32px);
   --header-h: 68px;
 
+  /* Motion — shared timing keeps entrances and interactions in sync. */
+  --motion-fast: 160ms;
+  --motion-base: 280ms;
+  --motion-slow: 520ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
     sans-serif;
   line-height: 1.5;
@@ -7947,4 +7954,123 @@ button, .btn { overflow-wrap: anywhere; }
   .profile-order-row { gap: 8px; }
   .profile-order-total { font-size: 11px; }
   .marketplace-profile__heading > .btn { padding-right: 10px; padding-left: 10px; font-size: 12px; }
+}
+
+/* ============================================================
+   Interface motion
+   The opening titles keep their own timeline above. These rules add a
+   lighter layer of motion to ordinary screens: a short route entrance,
+   staggered marketplace cards, and small hover responses. All new motion is
+   opt-in through `prefers-reduced-motion: no-preference`; the global reduced
+   motion rules above continue to handle the existing animations.
+   ============================================================ */
+@keyframes routeEnter {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes cardEnter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes cartBadgePop {
+  0% { opacity: 0; transform: scale(0.65); }
+  70% { opacity: 1; transform: scale(1.14); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Route roots mount as the screen changes. Chat owns its fixed frame and is
+     left completely untouched. */
+  .app-main > *:not(.chat-app) {
+    animation: routeEnter var(--motion-slow) var(--motion-ease) backwards;
+  }
+
+  /* A small stagger makes a grid feel assembled rather than appear at once.
+     `backwards` is intentional: after the entrance ends, normal hover
+     transforms are not trapped by an animation's final keyframe. */
+  .grid--products > .product-card,
+  .grid--businesses > .business-card,
+  .grid--services > .service-card,
+  .grid--cards > .promo-card {
+    animation: cardEnter var(--motion-base) var(--motion-ease) backwards;
+  }
+  .grid--products > :nth-child(2),
+  .grid--businesses > :nth-child(2),
+  .grid--services > :nth-child(2),
+  .grid--cards > :nth-child(2) { animation-delay: 40ms; }
+  .grid--products > :nth-child(3),
+  .grid--businesses > :nth-child(3),
+  .grid--services > :nth-child(3),
+  .grid--cards > :nth-child(3) { animation-delay: 80ms; }
+  .grid--products > :nth-child(4),
+  .grid--businesses > :nth-child(4),
+  .grid--services > :nth-child(4),
+  .grid--cards > :nth-child(4) { animation-delay: 120ms; }
+  .grid--products > :nth-child(5),
+  .grid--businesses > :nth-child(5),
+  .grid--services > :nth-child(5),
+  .grid--cards > :nth-child(5) { animation-delay: 160ms; }
+  .grid--products > :nth-child(6),
+  .grid--businesses > :nth-child(6),
+  .grid--services > :nth-child(6),
+  .grid--cards > :nth-child(6) { animation-delay: 200ms; }
+  .grid--products > :nth-child(7),
+  .grid--businesses > :nth-child(7),
+  .grid--services > :nth-child(7),
+  .grid--cards > :nth-child(7) { animation-delay: 240ms; }
+  .grid--products > :nth-child(8),
+  .grid--businesses > :nth-child(8),
+  .grid--services > :nth-child(8),
+  .grid--cards > :nth-child(8) { animation-delay: 280ms; }
+
+  .btn {
+    transition:
+      background var(--motion-fast) ease,
+      color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease,
+      transform var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) ease;
+  }
+  .product-card__media img,
+  .service-card__media img,
+  .promo-card__media img,
+  .profile-listing-card__image img {
+    transition: transform var(--motion-slow) var(--motion-ease);
+  }
+  .business-card__logo,
+  .site-header__logo,
+  .header-cart-btn__count {
+    transition: transform var(--motion-base) var(--motion-ease);
+  }
+  .header-cart-btn__count {
+    animation: cartBadgePop var(--motion-base) var(--motion-ease) backwards;
+  }
+  .hero__feature {
+    transition:
+      transform var(--motion-base) var(--motion-ease),
+      background var(--motion-base) ease,
+      border-color var(--motion-base) ease;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .product-card:hover .product-card__media img,
+  .service-card:hover .service-card__media img,
+  .promo-card:hover .promo-card__media img,
+  .profile-listing-card:hover .profile-listing-card__image img {
+    transform: scale(1.045);
+  }
+  .business-card:hover .business-card__logo {
+    transform: translateY(-2px) scale(1.04);
+  }
+  .site-header__brand:hover .site-header__logo {
+    transform: rotate(-4deg) scale(1.06);
+  }
+  .header-cart-btn:hover .header-cart-btn__count { transform: scale(1.12); }
+  .hero__feature:hover {
+    transform: translateY(-3px);
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
 }

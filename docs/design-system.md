@@ -24,6 +24,14 @@ keep the sequence skippable (Skip button, click/tap, any key), bypassed for
 `prefers-reduced-motion`, and limited to the home route once per session —
 `scripts/verify-intro.mjs` enforces those promises.
 
+The shared interface motion layer lives at the end of `src/index.css`: short
+route entrances, staggered marketplace cards, image zoom and small header /
+button / hero hover responses. The fixed chat workspace is excluded from route
+entrances. The cart badge is keyed by its count so it can pop when the count
+changes. New motion uses the `--motion-*` timing tokens and is wrapped in
+`prefers-reduced-motion: no-preference`; reduced-motion users keep the existing
+instant/accessible behaviour.
+
 ## Component conventions
 
 Prefer existing shared components in `src/components/` (`Button`, `Badge`, `ProductCard`, `ServiceCard`, `BusinessCard`, `PageState`, `Spinner`, `Image`, `Icon`, `Skeleton`, and the form classes) before adding a new visual pattern. Reuse the existing `.container`, `.page`, `.section`, `.grid`, `.card`, `.panel`, and `.form__*` layout classes. Any new component should define loading, empty, error, focus, and narrow-screen states where relevant.

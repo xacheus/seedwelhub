@@ -89,6 +89,7 @@ import {
   conversationContext,
 } from '../../utils/chat';
 import { relativeTime } from '../../utils/format';
+import PreviewText from './PreviewText';
 
 // ---------------------------------------------------------------------------
 // ChatWorkspace — the fixed messaging surface shared by direct conversations
@@ -120,7 +121,7 @@ function ConfirmDialog({ open, title, body, confirmLabel = 'Confirm', onConfirm,
         <div className="report-dialog__head">
           <h3>{title}</h3>
           <button type="button" className="report-dialog__close" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
         <p className="report-dialog__body-text">{body}</p>
@@ -1288,7 +1289,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
                   {context.image ? (
                     <img loading="lazy" decoding="async" src={context.image} alt="" className="chat-context__image" />
                   ) : (
-                    <div className="chat-context__image chat-context__image--empty" aria-hidden="true">🛍️</div>
+                    <div className="chat-context__image chat-context__image--empty" aria-hidden="true"><Icon name="shoppingBag" size={22} /></div>
                   )}
                   <div className="chat-context__body">
                     <p className="chat-context__name">{context.name || 'Marketplace listing'}</p>
@@ -1452,7 +1453,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
           <span className="chat-announcement__icon" aria-hidden="true"><Icon name="info" size={16} /></span>
           <p>{announcement.text}</p>
           <button type="button" onClick={() => setAnnouncementHidden(true)} aria-label="Hide announcement">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
       )}
@@ -1491,7 +1492,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
             onClick={loadOlder}
             disabled={loadingOlder}
           >
-            {loadingOlder ? 'Loading…' : '↑ Load earlier messages'}
+            {loadingOlder ? 'Loading…' : <><Icon name="arrowUp" size={14} /> Load earlier messages</>}
           </button>
         </div>
       )}
@@ -1546,9 +1547,10 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
           newest message and counts arrivals that land below the viewport. */}
       {!atBottom && (
         <button type="button" className="chat-jump-latest" onClick={jumpToLatest} aria-live="polite">
+          <Icon name="arrowDown" size={14} />{' '}
           {newCount > 0
-            ? `↓ Latest · ${newCount} new message${newCount === 1 ? '' : 's'}`
-            : '↓ Latest'}
+            ? `Latest · ${newCount} new message${newCount === 1 ? '' : 's'}`
+            : 'Latest'}
         </button>
       )}
 
@@ -1665,7 +1667,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
       <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={direct ? 'Conversations' : 'My groups'} side="left">
         <div className="chat-drawer">
           <Link to={direct ? '/messages' : '/groups'} className="chat-drawer__hub">
-            ← All {direct ? 'messages' : 'groups'}
+            <Icon name="arrowLeft" size={14} /> All {direct ? 'messages' : 'groups'}
           </Link>
           {drawerLoading && <Spinner size="sm" />}
           {!drawerLoading && drawerItems.length === 0 && (
@@ -1681,7 +1683,7 @@ export default function ChatWorkspace({ mode = 'direct', id }) {
               <Avatar src={item.photo} name={item.title} size="sm" />
               <span className="chat-drawer__body">
                 <strong>{item.title}</strong>
-                <small>{item.preview}</small>
+                <small><PreviewText text={item.preview} size={12} /></small>
               </span>
             </Link>
           ))}

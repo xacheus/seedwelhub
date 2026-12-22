@@ -3,6 +3,7 @@ import Avatar from '../Avatar';
 import Icon from '../Icon';
 import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMenu';
 import { messagePreview } from '../../utils/chat';
+import PreviewText from './PreviewText';
 
 // ---------------------------------------------------------------------------
 // The fixed chat header:
@@ -135,7 +136,7 @@ export default function ChatHeader({
           <span className="chat-pinned__icon" aria-hidden="true"><Icon name="pin" size={14} /></span>
           <span className="chat-pinned__preview">
             <small>Pinned</small>
-            {messagePreview(pinnedMessage)}
+            <PreviewText text={messagePreview(pinnedMessage)} size={13} />
           </span>
           {onUnpin && (
             <span

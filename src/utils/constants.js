@@ -279,7 +279,7 @@ export const SELLER_PAYMENT_METHOD_TYPES = [
   {
     id: 'bank_transfer',
     label: 'Bank transfer',
-    icon: '🏦',
+    icon: 'bank',
     fields: [
       { id: 'bankName', label: 'Bank name', required: true },
       { id: 'accountName', label: 'Account name', required: true },
@@ -291,7 +291,7 @@ export const SELLER_PAYMENT_METHOD_TYPES = [
   {
     id: 'mobile_money',
     label: 'Mobile money',
-    icon: '📱',
+    icon: 'smartphone',
     fields: [
       { id: 'provider', label: 'Provider (MTN, Airtel, …)', required: true },
       { id: 'accountName', label: 'Registered name', required: true },
@@ -301,7 +301,7 @@ export const SELLER_PAYMENT_METHOD_TYPES = [
   {
     id: 'cash',
     label: 'Cash on delivery / collection',
-    icon: '💵',
+    icon: 'cash',
     fields: [
       { id: 'location', label: 'Collection point / notes' },
     ],
@@ -309,7 +309,7 @@ export const SELLER_PAYMENT_METHOD_TYPES = [
   {
     id: 'other',
     label: 'Other approved method',
-    icon: '💳',
+    icon: 'creditCard',
     fields: [
       { id: 'methodName', label: 'Method name', required: true },
       { id: 'details', label: 'Payment details', required: true },

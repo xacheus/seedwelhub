@@ -16,6 +16,7 @@ import {
   RISK_STATUS_LABELS,
 } from '../../utils/constants';
 import { formatCurrency, formatDateTime, relativeTime } from '../../utils/format';
+import Icon from '../../components/Icon';
 
 // ---------------------------------------------------------------------------
 // Admin → user security dossier.
@@ -76,7 +77,7 @@ export default function AdminUserDossier() {
   return (
     <>
       <div className="mb-16">
-        <Link to="/admin/users" className="section__link">← Back to Users</Link>
+        <Link to="/admin/users" className="section__link"><Icon name="arrowLeft" size={15} /> Back to Users</Link>
       </div>
 
       <div className="panel">
@@ -163,7 +164,7 @@ export default function AdminUserDossier() {
                       </Link>
                     </td>
                     <td>{business.category || '—'}</td>
-                    <td>{business.isVerified ? '✅' : '—'}</td>
+                    <td>{business.isVerified ? <Icon name="circleCheck" size={16} label="Verified" /> : '—'}</td>
                     <td><StatusBadge status={business.status} /></td>
                   </tr>
                 ))}
@@ -251,7 +252,7 @@ export default function AdminUserDossier() {
                 {event.severity}
               </Badge>
             </td>
-            <td>{event.resolved ? '✅' : '—'}</td>
+            <td>{event.resolved ? <Icon name="circleCheck" size={16} label="Resolved" /> : '—'}</td>
             <td>{relativeTime(event.createdAt)}</td>
           </tr>
         )}

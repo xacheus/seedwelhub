@@ -15,6 +15,7 @@ import { getAcceptedMethodSummary } from '../services/sellerPaymentService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { formatCurrency } from '../utils/format';
+import Icon from '../components/Icon';
 
 export default function ServiceDetailPage() {
   const { id } = useParams();
@@ -104,7 +105,7 @@ export default function ServiceDetailPage() {
   return (
     <div className="container page">
       <div className="mt-8 mb-16">
-        <Link to="/services" className="section__link">← Back to Services</Link>
+        <Link to="/services" className="section__link"><Icon name="arrowLeft" size={15} /> Back to Services</Link>
       </div>
 
       <div className="detail-layout">
@@ -138,7 +139,7 @@ export default function ServiceDetailPage() {
           <div className="panel">
             <h1 className="detail-heading__title">{service.name || 'Unnamed service'}</h1>
             {service.category && <Badge tone="info">{service.category}</Badge>}
-            {location && <p className="text-muted mt-8">📍 {location}</p>}
+            {location && <p className="text-muted mt-8"><Icon name="location" size={14} /> {location}</p>}
 
             <div className="buy-box mt-16">
               {rate !== undefined && rate !== null && (
@@ -180,7 +181,7 @@ export default function ServiceDetailPage() {
                   to={`/quotations/request?serviceId=${service.id}`}
                   className="btn btn--secondary btn--block"
                 >
-                  📝 Request Quotation
+                  <Icon name="clipboard" size={16} /> Request Quotation
                 </Link>
               </div>
 
@@ -192,7 +193,7 @@ export default function ServiceDetailPage() {
                     loading={startingConversation}
                     onClick={handleMessageProvider}
                   >
-                    💬 Message provider
+                    <Icon name="chat" size={16} /> Message provider
                   </Button>
                 </div>
               )}

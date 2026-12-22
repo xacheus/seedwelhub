@@ -208,7 +208,7 @@ await check('reply flow links the new message to the original', async () => {
   const stored = messagesInStore().find((m) => m.text === 'Replying to your quotation note');
   assert.ok(stored, 'reply message stored');
   assert.ok(stored.replyTo, 'reply must reference the original message id');
-  assert.match(document.body.innerHTML, /↩️ Bob/); // quoted block on the new bubble
+  assert.match(document.body.innerHTML, /chat-bubble__quote-name"><svg[\s\S]*?<\/svg> Bob</); // quoted block on the new bubble
 });
 
 await check('⋮ header menu lists search, media, starred, pinned and safety items', async () => {
@@ -323,7 +323,7 @@ await check('group members can open the members panel with admin badges', async 
   await flush(50);
   const html = document.body.innerHTML;
   assert.match(html, /Group members/);
-  assert.match(html, /🛡 Admin/);
+  assert.match(html, /chat-msg__admin-badge" title="Group admin"><svg[\s\S]*?<\/svg> Admin</);
   assert.match(html, /Alice/);
 });
 
@@ -459,7 +459,7 @@ check('thread opens on the unread divider and keeps the messages below unread', 
     !(unread.readBy || []).includes(ALICE),
     'opening on the divider must not mark the message read'
   );
-  assert.match(document.body.innerHTML, /↓/, 'the ↓ return-to-latest pill is reachable from the divider');
+  assert.ok(document.querySelector('.chat-jump-latest'), 'the ↓ return-to-latest pill is reachable from the divider');
 });
 
 check('location messages offer “Copy location” with their map link', () => {

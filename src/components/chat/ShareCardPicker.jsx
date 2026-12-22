@@ -6,6 +6,7 @@ import {
   getQuotationsByOwner,
 } from '../../services/quotationService';
 import { formatCurrency } from '../../utils/format';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Marketplace context picker for chat: share a product, an order, or a
@@ -70,7 +71,7 @@ export default function ShareCardPicker({ open, onClose, viewerId, otherId, thre
       <div className="chat-share-picker__head">
         <strong>Share a card</strong>
         <button type="button" className="chat-share-picker__close" onClick={onClose} aria-label="Close">
-          ✕
+          <Icon name="close" size={16} />
         </button>
       </div>
 

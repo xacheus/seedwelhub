@@ -129,11 +129,11 @@ console.log('\nNAVIGATION COMPONENTS');
 const { default: MenuLink } = await import('../src/components/navigation/MenuLink.jsx');
 check('MenuLink renders label, icon and route', () => {
   const out = render(h(MenuLink, {
-    item: { id: 'orders', label: 'My Orders', icon: '📦', to: '/orders' },
+    item: { id: 'orders', label: 'My Orders', icon: 'package', to: '/orders' },
     onNavigate: () => {},
   }));
   assert.match(out, /My Orders/);
-  assert.match(out, /📦/);
+  assert.match(out, /menu-link__icon" aria-hidden="true"><svg/);
   assert.match(out, /href="\/orders"/);
 });
 check('MenuLink reads its badge from NotificationContext, not a prop', async () => {
@@ -141,7 +141,7 @@ check('MenuLink reads its badge from NotificationContext, not a prop', async () 
   // sync with the header bell. Rendered outside a provider it must degrade
   // quietly rather than crash.
   const out = render(h(MenuLink, {
-    item: { id: 'notifications', label: 'Notifications', icon: '🔔', to: '/notifications', badge: 'notifications' },
+    item: { id: 'notifications', label: 'Notifications', icon: 'bell', to: '/notifications', badge: 'notifications' },
     onNavigate: () => {},
   }));
   assert.match(out, /Notifications/);
@@ -213,6 +213,22 @@ const bubbleProps = {
   onReport: () => {}, onJumpTo: () => {}, onOpenImage: () => {},
 };
 
+const { default: PreviewText } = await import('../src/components/chat/PreviewText.jsx');
+check('stored message previews show an icon instead of their type emoji', () => {
+  for (const preview of ['📷 Photo', '🎥 Video', '🎤 Voice message', '📍 Location', '📎 prices.pdf', '🚫 Message deleted']) {
+    const out = render(h(PreviewText, { text: preview }));
+    // one wrapper element, so a flex column cannot put the icon on its own row
+    assert.match(out, /^<span><svg[\s\S]*<\/svg> [^<]*<\/span>$/, preview);
+    assert.ok(!out.includes(preview.split(' ')[0]), `${preview} still shows its emoji`);
+    assert.ok(out.endsWith(`${preview.slice(preview.indexOf(' ') + 1)}</span>`), preview);
+  }
+});
+check('emoji that people typed themselves are left alone', () => {
+  for (const typed of ['📷 nice shot', 'Great 🎉', '🔥', 'See you 📍 there']) {
+    assert.equal(render(h(PreviewText, { text: typed })), typed);
+  }
+});
+
 check('MessageBubble renders a text message with a reply quote', () => {
   const out = render(h(MessageBubble, {
     ...bubbleProps,
@@ -222,7 +238,7 @@ check('MessageBubble renders a text message with a reply quote', () => {
     replyToMessage: { id: 'm2', senderId: 'u1', senderName: 'You', text: 'Here it is', type: 'file', mediaName: 'prices.pdf' },
   }));
   assert.match(out, /Bob/);
-  assert.match(out, /↩️ You/);
+  assert.match(out, /chat-bubble__quote-name"><svg[\s\S]*?<\/svg> You</);
   assert.match(out, /prices\.pdf/);
   assert.match(out, /data-message-id="m1"/);
 });
@@ -231,7 +247,7 @@ check('MessageBubble renders media types: file, voice, sticker, location', () =>
   const file = render(h(MessageBubble, { ...bubbleProps, message: sampleMessages[1], own: true, showSender: true }));
   assert.match(file, /prices\.pdf/);
   assert.match(file, /4\.0 KB/);
-  assert.match(file, /✓/); // sent tick for own message
+  assert.match(file, /title="Sent"><svg[^>]*aria-label="Sent"/); // sent tick for own message
 
   const voice = render(h(MessageBubble, { ...bubbleProps, message: sampleMessages[2], own: false, showSender: true }));
   assert.match(voice, /chat-voice/);
@@ -443,11 +459,11 @@ check('an already-finished countdown renders nothing', () => {
 });
 
 check('a deal section with no products renders nothing at all', () => {
-  assert.equal(render(h(DealSection, { icon: '🔥', title: 'Best Deals', products: [] })), '');
+  assert.equal(render(h(DealSection, { icon: 'flame', title: 'Best Deals', products: [] })), '');
 });
 
 check('a deal section renders its heading and cards when it has products', () => {
-  const html = render(h(DealSection, { icon: '🔥', title: 'Best Deals', products: [dealProduct] }));
+  const html = render(h(DealSection, { icon: 'flame', title: 'Best Deals', products: [dealProduct] }));
   assert.match(html, /Best Deals/);
   assert.match(html, /Fresh Maize 50kg/);
 });

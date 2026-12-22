@@ -6,9 +6,11 @@ import { useNotifications } from '../contexts/NotificationContext';
 import Spinner from '../components/Spinner';
 import Button from '../components/Button';
 import { EmptyState } from '../components/PageState';
-import { notificationRoute, notificationIcon } from '../navigation/notificationRoutes';
+import { notificationRoute, notificationIcon, notificationTitle } from '../navigation/notificationRoutes';
 import { relativeTime } from '../utils/format';
 import { NOTIFICATION_TYPES } from '../utils/constants';
+import Icon from '../components/Icon';
+import PreviewText from '../components/chat/PreviewText';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -116,10 +118,10 @@ export default function NotificationsPage() {
                   className={`notif-item ${notification.read ? '' : 'unread'} ${route ? 'is-clickable' : ''}`}
                   onClick={() => handleOpen(notification)}
                 >
-                  <div className="notif-item__icon">{notificationIcon(notification)}</div>
+                  <div className="notif-item__icon" aria-hidden="true"><Icon name={notificationIcon(notification)} size={20} /></div>
                   <div className="notif-item__body">
-                    <div className="notif-item__title">{notification.title}</div>
-                    <div className="notif-item__msg">{notification.message}</div>
+                    <div className="notif-item__title">{notificationTitle(notification)}</div>
+                    <div className="notif-item__msg"><PreviewText text={notification.message} /></div>
                     <div className="notif-item__time">{relativeTime(notification.createdAt)}</div>
                   </div>
                   {!notification.read && <span className="notif-dot" />}
@@ -133,7 +135,7 @@ export default function NotificationsPage() {
                       title="Mark as read"
                       aria-label="Mark as read"
                     >
-                      ✓
+                      <Icon name="check" size={16} strokeWidth={2.4} />
                     </button>
                   )}
                   <button
@@ -143,7 +145,7 @@ export default function NotificationsPage() {
                     title="Delete notification"
                     aria-label="Delete notification"
                   >
-                    🗑
+                    <Icon name="trash" size={16} />
                   </button>
                 </div>
               </div>

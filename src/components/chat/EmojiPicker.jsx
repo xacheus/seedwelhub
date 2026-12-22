@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EMOJI_GROUPS, STICKERS } from '../../utils/chat';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Emoji + sticker picker for the composer. Pure client-side data — no external
@@ -71,8 +72,9 @@ export default function EmojiPicker({ onPick, onSticker, onClose }) {
             aria-selected={tab === 'recent'}
             className={`emoji-picker__tab${tab === 'recent' ? ' emoji-picker__tab--active' : ''}`}
             onClick={() => setTab('recent')}
+            title="Recently used"
           >
-            <span aria-hidden="true">🕘</span>
+            <Icon name="clock" size={19} />
           </button>
         )}
         {EMOJI_GROUPS.map((group) => (
@@ -85,7 +87,7 @@ export default function EmojiPicker({ onPick, onSticker, onClose }) {
             className={`emoji-picker__tab${tab === group.id ? ' emoji-picker__tab--active' : ''}`}
             onClick={() => setTab(group.id)}
           >
-            <span aria-hidden="true">{group.label}</span>
+            <Icon name={group.icon} size={19} />
           </button>
         ))}
         <button
@@ -96,7 +98,7 @@ export default function EmojiPicker({ onPick, onSticker, onClose }) {
           className={`emoji-picker__tab${tab === 'stickers' ? ' emoji-picker__tab--active' : ''}`}
           onClick={() => setTab('stickers')}
         >
-          <span aria-hidden="true">🎬</span>
+          <Icon name="sticker" size={19} />
         </button>
       </div>
 

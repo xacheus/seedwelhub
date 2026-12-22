@@ -5,6 +5,7 @@ import Spinner from '../Spinner';
 import Image from '../Image';
 import Icon, { ICON_NAMES } from '../Icon';
 import ChatVideo from './ChatVideo';
+import PreviewText from './PreviewText';
 import { REPORT_REASONS, formatBytes, messagePreview, messageTime } from '../../utils/chat';
 
 // Panel action icons follow the design system: an Icon registry name renders
@@ -38,7 +39,7 @@ export function SidePanel({ title, onClose, children, footer }) {
       <div className="chat-aside__head">
         <h3>{title}</h3>
         <button type="button" className="chat-aside__close" onClick={onClose} aria-label="Close panel">
-          ✕
+          <Icon name="close" size={16} />
         </button>
       </div>
       <div className="chat-aside__body">{children}</div>
@@ -68,7 +69,7 @@ export function SearchPanel({ term, onTermChange, results, onJump }) {
         {results.map((message) => (
           <button key={message.id} type="button" className="chat-aside__result" onClick={() => onJump(message.id)}>
             <strong>{message.senderName || 'Message'}</strong>
-            <span>{messagePreview(message)}</span>
+            <span><PreviewText text={messagePreview(message)} size={13} /></span>
             <small>{messageTime(message.createdAt)}</small>
           </button>
         ))}
@@ -80,7 +81,7 @@ export function SearchPanel({ term, onTermChange, results, onJump }) {
 export function MediaPanel({ media, files, onJump, onOpenImage }) {
   return (
     <>
-      <h4 className="chat-aside__section">🖼️ Photos & videos</h4>
+      <h4 className="chat-aside__section"><Icon name="image" size={14} /> Photos & videos</h4>
       {media.length === 0 && <p className="chat-aside__empty">No shared media yet.</p>}
       <div className="chat-aside__media-grid">
         {media.map((message) =>
@@ -103,12 +104,12 @@ export function MediaPanel({ media, files, onJump, onOpenImage }) {
               title="Jump to video"
             >
               <ChatVideo src={message.mediaUrl} muted />
-              <span aria-hidden="true">▶</span>
+              <span aria-hidden="true"><Icon name="play" size={20} filled /></span>
             </button>
           )
         )}
       </div>
-      <h4 className="chat-aside__section">📄 Documents</h4>
+      <h4 className="chat-aside__section"><Icon name="file" size={14} /> Documents</h4>
       {files.length === 0 && <p className="chat-aside__empty">No documents shared yet.</p>}
       {files.map((message) => (
         <a
@@ -118,7 +119,7 @@ export function MediaPanel({ media, files, onJump, onOpenImage }) {
           target="_blank"
           rel="noreferrer noopener"
         >
-          <span aria-hidden="true">📄</span>
+          <span aria-hidden="true"><Icon name="file" size={18} /></span>
           <strong>{message.mediaName || 'Document'}</strong>
           <small>{formatBytes(message.mediaSize)}</small>
         </a>
@@ -134,7 +135,7 @@ export function MessageListPanel({ messages, onJump, emptyHint }) {
       {messages.map((message) => (
         <button key={message.id} type="button" className="chat-aside__result" onClick={() => onJump(message.id)}>
           <strong>{message.senderName || 'Message'}</strong>
-          <span>{messagePreview(message)}</span>
+          <span><PreviewText text={messagePreview(message)} size={13} /></span>
           <small>{messageTime(message.createdAt)}</small>
         </button>
       ))}
@@ -264,7 +265,7 @@ export function GroupInfoBlock({
               title="Change group photo"
               aria-label="Change group photo"
             >
-              📷
+              <Icon name="camera" size={16} />
             </button>
           )}
         </div>
@@ -304,7 +305,7 @@ export function GroupInfoBlock({
                 title="Edit group name"
                 aria-label="Edit group name"
               >
-                ✏️
+                <Icon name="edit" size={14} />
               </button>
             )}
           </h4>
@@ -318,7 +319,7 @@ export function GroupInfoBlock({
           onClick={onChangePhoto}
           disabled={saving}
         >
-          🖼️ Change Group Photo
+          <Icon name="image" size={15} /> Change Group Photo
         </button>
       )}
 
@@ -368,7 +369,7 @@ export function GroupInfoBlock({
               onClick={() => setEditingDesc(true)}
               disabled={saving}
             >
-              ✏️ Edit Description
+              <Icon name="edit" size={15} /> Edit Description
             </button>
           )}
         </>
@@ -412,7 +413,7 @@ export function GroupSettingsForm({
   // a group is a per-member setting, not an admin privilege.
   const notificationBlock = (
     <div className="chat-aside__form">
-      <h4 className="chat-aside__section">🔔 Your notifications</h4>
+      <h4 className="chat-aside__section"><Icon name="bell" size={14} /> Your notifications</h4>
       <p className="chat-aside__note">
         {muted
           ? 'This group is muted — you will not be notified about new messages.'
@@ -425,7 +426,7 @@ export function GroupSettingsForm({
           onClick={onToggleMute}
           disabled={saving}
         >
-          {muted ? '🔔 Unmute notifications' : '🔕 Mute notifications'}
+          <Icon name={muted ? 'bell' : 'bellOff'} size={15} /> {muted ? 'Unmute notifications' : 'Mute notifications'}
         </button>
       )}
     </div>
@@ -478,7 +479,7 @@ export function GroupSettingsForm({
         </select>
       </label>
       <label>
-        📢 Group announcement
+        <span><Icon name="megaphone" size={14} /> Group announcement</span>
         <textarea
           value={announcement}
           onChange={(e) => setAnnouncement(e.target.value)}
@@ -497,7 +498,7 @@ export function GroupSettingsForm({
           onClick={() => onSetAnnouncement(announcement)}
           disabled={saving}
         >
-          📢 Update announcement
+          <Icon name="megaphone" size={15} /> Update announcement
         </button>
       </div>
     </form>
@@ -540,7 +541,7 @@ export function MembersPanel({
             setName('');
           }}
         >
-          <h4 className="chat-aside__section">➕ Add member</h4>
+          <h4 className="chat-aside__section"><Icon name="userPlus" size={14} /> Add member</h4>
           <label>
             Member’s Seedwel ID (UID)
             <input value={uid} onChange={(e) => setUid(e.target.value)} placeholder="e.g. kQ3x…uid" required />
@@ -581,7 +582,7 @@ export function MembersPanel({
                   {member.name || 'Member'} {own && <small>(you)</small>}
                 </strong>
                 <small>
-                  {member.role === 'admin' ? '🛡 Admin' : 'Member'}
+                  {member.role === 'admin' ? <><Icon name="shield" size={12} /> Admin</> : 'Member'}
                   {online ? ' · online' : ''}
                 </small>
               </span>
@@ -589,15 +590,15 @@ export function MembersPanel({
                 <span className="chat-aside__member-actions">
                   {member.role === 'admin' ? (
                     <button type="button" className="chat-aside__mini" onClick={() => onDemote(member)} disabled={busy} title="Demote from admin">
-                      🛡✕
+                      <Icon name="shieldOff" size={15} />
                     </button>
                   ) : (
                     <button type="button" className="chat-aside__mini" onClick={() => onPromote(member)} disabled={busy} title="Promote to admin">
-                      🛡
+                      <Icon name="shield" size={15} />
                     </button>
                   )}
                   <button type="button" className="chat-aside__mini chat-aside__mini--danger" onClick={() => onRemoveMember(member)} disabled={busy} title="Remove member">
-                    ✕
+                    <Icon name="close" size={16} />
                   </button>
                 </span>
               )}
@@ -639,9 +640,9 @@ export function ReportDialog({ open, title = 'Report', onClose, onSubmit, submit
     <div className="report-dialog" role="dialog" aria-modal="true" aria-label={title}>
       <div className="report-dialog__card">
         <div className="report-dialog__head">
-          <h3>🚩 {title}</h3>
+          <h3><Icon name="flag" size={16} /> {title}</h3>
           <button type="button" className="report-dialog__close" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
         <div className="report-dialog__body">

@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { formatDate } from '../utils/format';
+import Icon from '../components/Icon';
 
 // Statuses where the quotation is still just a request — there is no priced
 // document to render yet, so the buyer's brief is shown instead.
@@ -99,7 +100,7 @@ export default function QuotationDetailPage() {
     return (
       <div className="container page">
         <div className="mt-8 mb-16">
-          <Link to="/quotations" className="section__link">← Back to Quotations</Link>
+          <Link to="/quotations" className="section__link"><Icon name="arrowLeft" size={15} /> Back to Quotations</Link>
         </div>
 
         <div className="page__header">
@@ -220,7 +221,7 @@ export default function QuotationDetailPage() {
       {status === QUOTATION_STATUS.ACCEPTED && (
         <div className="panel panel--muted">
           <p>
-            ✅ This quotation was accepted{quotation.decidedAt ? ` on ${formatDate(quotation.decidedAt)}` : ''}.
+            <Icon name="circleCheck" size={15} /> This quotation was accepted{quotation.decidedAt ? ` on ${formatDate(quotation.decidedAt)}` : ''}.
             {isSeller && ' You can now raise an invoice from your Seller Dashboard.'}
           </p>
         </div>

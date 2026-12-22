@@ -186,7 +186,7 @@ await check('buyer, seller and admin profile navigation matches account capabili
   assert.ok(admin.some((tab) => tab.label === 'Overview'));
   const profile = await readFile(new URL('../src/pages/ProfilePage.jsx', import.meta.url), 'utf8');
   assert.match(profile, /onClick=\{\(\) => tab\.admin \? navigate\(tab\.to\)/);
-  assert.match(profile, /isVerifiedSeller && <Badge tone="success">✓ Verified seller<\/Badge>/);
+  assert.match(profile, /isVerifiedSeller && <Badge tone="success"><Icon name="check"[^>]*\/> Verified seller<\/Badge>/);
 });
 
 console.log(`\n${passed} assertions passed.`);

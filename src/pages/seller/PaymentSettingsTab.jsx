@@ -16,6 +16,7 @@ import {
   SELLER_PAYMENT_METHOD_TYPES,
   sellerPaymentMethodType,
 } from '../../utils/constants';
+import Icon from '../../components/Icon';
 
 // ---------------------------------------------------------------------------
 // Seller Dashboard → Settings → Payment Details
@@ -140,7 +141,7 @@ export default function PaymentSettingsTab({ user, business }) {
           variant={showForm ? 'ghost' : 'primary'}
           onClick={() => (showForm ? reset() : setShowForm(true))}
         >
-          {showForm ? 'Cancel' : '+ Add payment method'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> Add payment method</>}
         </Button>
       </div>
 
@@ -233,7 +234,7 @@ export default function PaymentSettingsTab({ user, business }) {
             <EmptyState
               title="No payment methods yet"
               message="Add at least one so buyers know how to pay you at checkout."
-              action={<Button variant="primary" onClick={() => setShowForm(true)}>+ Add payment method</Button>}
+              action={<Button variant="primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> Add payment method</Button>}
             />
           </div>
         )}
@@ -246,7 +247,7 @@ export default function PaymentSettingsTab({ user, business }) {
               return (
                 <div key={method.id} className="pay-method">
                   <div className="pay-method__head">
-                    <span className="pay-method__icon" aria-hidden="true">{spec?.icon || '💳'}</span>
+                    <span className="pay-method__icon" aria-hidden="true"><Icon name={spec?.icon || 'creditCard'} size={20} /></span>
                     <span className="pay-method__name">{method.label || spec?.label}</span>
                     <Badge tone={method.isActive === false ? 'neutral' : 'success'}>
                       {method.isActive === false ? 'Inactive' : 'Active'}

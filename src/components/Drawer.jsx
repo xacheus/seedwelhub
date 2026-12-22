@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import Icon from './Icon';
 
 // ---------------------------------------------------------------------------
 // A reusable slide-in side panel used by both the main menu and the account
@@ -108,7 +109,7 @@ export default function Drawer({
             aria-label="Close menu"
             data-drawer-autofocus
           >
-            ✕
+            <Icon name="close" size={18} />
           </button>
         </div>
 

@@ -3,6 +3,7 @@ import Avatar from '../Avatar';
 import Image from '../Image';
 import Icon from '../Icon';
 import ChatVideo from './ChatVideo';
+import PreviewText from './PreviewText';
 import ChatMenu, { ChatMenuDivider, ChatMenuItem, ChatMenuTitle } from './ChatMenu';
 import {
   MESSAGE_TYPES,
@@ -36,9 +37,9 @@ import {
 
 function Tick({ status, title }) {
   if (status === 'none') return null;
-  if (status === 'read') return <span className="chat-ticks chat-ticks--read" title={title || 'Read'}>✓✓</span>;
-  if (status === 'delivered') return <span className="chat-ticks" title={title || 'Delivered'}>✓✓</span>;
-  return <span className="chat-ticks chat-ticks--sent" title={title || 'Sent'}>✓</span>;
+  if (status === 'read') return <span className="chat-ticks chat-ticks--read" title={title || 'Read'}><Icon name="checkCheck" size={15} strokeWidth={2.4} label={title || 'Read'} /></span>;
+  if (status === 'delivered') return <span className="chat-ticks" title={title || 'Delivered'}><Icon name="checkCheck" size={15} strokeWidth={2.4} label={title || 'Delivered'} /></span>;
+  return <span className="chat-ticks chat-ticks--sent" title={title || 'Sent'}><Icon name="check" size={13} strokeWidth={2.6} label={title || 'Sent'} /></span>;
 }
 
 function ContextCard({ context, own }) {
@@ -163,7 +164,7 @@ function LocationCard({ location, own }) {
       <span className="chat-location__pin" aria-hidden="true"><Icon name="location" size={20} /></span>
       <span className="chat-location__body">
         <strong>{label}</strong>
-        {coords && <small>{coords} — open in Google Maps ↗</small>}
+        {coords && <small>{coords} — open in Google Maps <Icon name="externalLink" size={11} /></small>}
       </span>
     </a>
   );
@@ -340,13 +341,13 @@ export default function MessageBubble({
         {showSender && !ownMessage && (
           <div className="chat-msg__sender">
             <span className="chat-msg__sender-name">{senderName || 'Member'}</span>
-            {isAdmin && <span className="chat-msg__admin-badge" title="Group admin">🛡 Admin</span>}
+            {isAdmin && <span className="chat-msg__admin-badge" title="Group admin"><Icon name="shield" size={11} /> Admin</span>}
           </div>
         )}
 
         {message.deleted ? (
           <div className={`chat-bubble chat-bubble--deleted${ownMessage ? ' chat-bubble--own' : ''}`}>
-            <span>🚫 This message was deleted</span>
+            <span><Icon name="ban" size={13} /> This message was deleted</span>
           </div>
         ) : (
           <div className="chat-msg__row">
@@ -358,7 +359,7 @@ export default function MessageBubble({
               ].filter(Boolean).join(' ')}
             >
               {message.forwarded && (
-                <div className="chat-bubble__forwarded">↪ Forwarded</div>
+                <div className="chat-bubble__forwarded"><Icon name="forward" size={12} /> Forwarded</div>
               )}
 
               {message.replyTo && (
@@ -370,15 +371,15 @@ export default function MessageBubble({
                 >
                   {replyToMessage ? (
                     <>
-                      <span className="chat-bubble__quote-name">↩️ {quotedName}</span>
+                      <span className="chat-bubble__quote-name"><Icon name="reply" size={12} /> {quotedName}</span>
                       <span className="chat-bubble__quote-text">
-                        {replyToMessage.deleted ? '🚫 Message deleted' : messagePreview(replyToMessage)}
+                        <PreviewText text={messagePreview(replyToMessage)} size={12} />
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="chat-bubble__quote-name">↩️ Original message</span>
-                      <span className="chat-bubble__quote-text">{message.replyPreview || 'View message'}</span>
+                      <span className="chat-bubble__quote-name"><Icon name="reply" size={12} /> Original message</span>
+                      <span className="chat-bubble__quote-text"><PreviewText text={message.replyPreview || 'View message'} size={12} /></span>
                     </>
                   )}
                 </button>
@@ -436,8 +437,8 @@ export default function MessageBubble({
               )}
 
               <div className="chat-bubble__meta">
-                {starred && <span className="chat-bubble__flag" title="Starred message">★</span>}
-                {message.pinned && <span className="chat-bubble__flag" title="Pinned message">📌</span>}
+                {starred && <span className="chat-bubble__flag" title="Starred message"><Icon name="star" size={11} filled label="Starred" /></span>}
+                {message.pinned && <span className="chat-bubble__flag" title="Pinned message"><Icon name="pin" size={12} label="Pinned" /></span>}
                 {message.edited && <span className="chat-bubble__edited">edited</span>}
                 <span className="chat-bubble__time">{messageTime(message.createdAt)}</span>
                 {message.pending ? (
@@ -500,7 +501,7 @@ export default function MessageBubble({
         </div>
         <ChatMenuDivider />
         <ChatMenuItem icon="reply" label="Reply" onClick={() => { onReply && onReply(); setMenuOpen(false); }} />
-        <ChatMenuItem icon="arrowRight" label="Forward" onClick={() => { onForward && onForward(message); setMenuOpen(false); }} />
+        <ChatMenuItem icon="forward" label="Forward" onClick={() => { onForward && onForward(message); setMenuOpen(false); }} />
         <ChatMenuItem
           icon="copy"
           label={isLocation ? 'Copy location' : 'Copy'}

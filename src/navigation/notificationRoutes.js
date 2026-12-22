@@ -46,17 +46,28 @@ export function notificationRoute(notification) {
   }
 }
 
+// Values are names from the <Icon> registry.
 const ICONS = {
-  [NOTIFICATION_TYPES.ORDERS]: '📦',
-  [NOTIFICATION_TYPES.PAYMENTS]: '💳',
-  [NOTIFICATION_TYPES.INVOICES]: '📄',
-  [NOTIFICATION_TYPES.QUOTATIONS]: '📝',
-  [NOTIFICATION_TYPES.RECEIPTS]: '🧾',
-  [NOTIFICATION_TYPES.MESSAGES]: '💬',
-  [NOTIFICATION_TYPES.BUSINESS]: '🏢',
-  [NOTIFICATION_TYPES.SECURITY]: '🔒',
+  [NOTIFICATION_TYPES.ORDERS]: 'package',
+  [NOTIFICATION_TYPES.PAYMENTS]: 'creditCard',
+  [NOTIFICATION_TYPES.INVOICES]: 'file',
+  [NOTIFICATION_TYPES.QUOTATIONS]: 'clipboard',
+  [NOTIFICATION_TYPES.RECEIPTS]: 'receipt',
+  [NOTIFICATION_TYPES.MESSAGES]: 'chat',
+  [NOTIFICATION_TYPES.BUSINESS]: 'building',
+  [NOTIFICATION_TYPES.SECURITY]: 'lock',
 };
 
 export function notificationIcon(notification) {
-  return ICONS[notification?.type] || '🔔';
+  return ICONS[notification?.type] || 'bell';
+}
+
+// Notifications saved before titles dropped their decorative emoji still carry
+// one. Message titles are left alone: they end in a person's or group's name.
+const LEGACY_TITLE_EMOJI = / (?:📄|🛒|✅|🚚|🎉|⚠️|🧾|⏳|📝|💬|💰|⭐|🔒)$/u;
+
+export function notificationTitle(notification) {
+  const title = notification?.title || '';
+  if (notification?.type === NOTIFICATION_TYPES.MESSAGES) return title;
+  return title.replace(LEGACY_TITLE_EMOJI, '');
 }

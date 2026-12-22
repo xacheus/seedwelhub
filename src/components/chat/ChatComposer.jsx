@@ -3,6 +3,7 @@ import EmojiPicker from './EmojiPicker';
 import Icon from '../Icon';
 import useVoiceRecorder from './useVoiceRecorder';
 import { formatDuration, messagePreview } from '../../utils/chat';
+import PreviewText from './PreviewText';
 
 // ---------------------------------------------------------------------------
 // The fixed composer at the bottom of the chat.
@@ -211,7 +212,7 @@ export default function ChatComposer({
           <span className="chat-context-strip__icon" aria-hidden="true"><Icon name="reply" size={16} /></span>
           <span className="chat-context-strip__body">
             <small>Replying to {replyTo.name}</small>
-            {replyTo.preview}
+            <PreviewText text={replyTo.preview} size={13} />
           </span>
           <button type="button" className="chat-context-strip__close" onClick={onCancelReply} aria-label="Cancel reply">
             <Icon name="close" size={14} />
@@ -224,7 +225,7 @@ export default function ChatComposer({
           <span className="chat-context-strip__icon" aria-hidden="true"><Icon name="edit" size={16} /></span>
           <span className="chat-context-strip__body">
             <small>Editing message</small>
-            {messagePreview(editing)}
+            <PreviewText text={messagePreview(editing)} size={13} />
           </span>
           <button type="button" className="chat-context-strip__close" onClick={() => { onCancelEdit && onCancelEdit(); setText(''); }} aria-label="Cancel editing">
             <Icon name="close" size={14} />

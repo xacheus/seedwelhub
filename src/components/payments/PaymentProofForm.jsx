@@ -5,6 +5,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { uploadImageToCloudinary } from '../../cloudinary/upload';
 import { submitPaymentProof } from '../../services/paymentProofService';
 import { PAYMENT_METHODS } from '../../utils/constants';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Proof of payment submission.
@@ -174,7 +175,7 @@ export default function PaymentProofForm({
             disabled={uploading}
           />
           {uploading && <p className="form__hint">Uploading…</p>}
-          {proofUrl && <p className="form__hint form__hint--ok">✓ Proof attached</p>}
+          {proofUrl && <p className="form__hint form__hint--ok"><Icon name="check" size={14} strokeWidth={2.6} /> Proof attached</p>}
         </div>
 
         <div className="form__group">

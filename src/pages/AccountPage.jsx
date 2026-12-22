@@ -7,6 +7,7 @@ import Badge from '../components/Badge';
 import Spinner from '../components/Spinner';
 import AccountMenuDrawer from '../components/navigation/AccountMenuDrawer';
 import { accountMenuFor } from '../navigation/menus';
+import Icon from '../components/Icon';
 
 // ---------------------------------------------------------------------------
 // The Account hub.
@@ -60,13 +61,13 @@ export default function AccountPage() {
           className="btn btn--outline account-head__menu"
           onClick={() => setMenuOpen(true)}
         >
-          ☰ Account menu
+          <Icon name="menu" size={17} /> Account menu
         </button>
       </div>
 
       {!isSeller && (
         <div className="sell-cta mb-16" role="region" aria-label="Start selling">
-          <div className="sell-cta__icon" aria-hidden="true">🚀</div>
+          <div className="sell-cta__icon" aria-hidden="true"><Icon name="rocket" size={26} /></div>
           <div className="sell-cta__body">
             <strong>Want to sell on Seedwel?</strong>
             <span>
@@ -84,7 +85,7 @@ export default function AccountPage() {
           <div className="account-grid">
             {group.items.map((item) => (
               <Link key={item.id} to={item.to} className="account-tile">
-                <span className="account-tile__icon" aria-hidden="true">{item.icon}</span>
+                <span className="account-tile__icon" aria-hidden="true"><Icon name={item.icon} size={26} /></span>
                 <span className="account-tile__label">{item.label}</span>
                 {item.badge === 'notifications' && unreadCount > 0 && (
                   <span className="account-tile__badge">{unreadCount}</span>

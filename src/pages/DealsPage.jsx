@@ -12,12 +12,13 @@ import {
   decorateProductsWithPromotions,
 } from '../services/promotionService';
 import { DISCOUNT_TIERS } from '../utils/promotions';
+import Icon from '../components/Icon';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const FILTERS = [
-  { id: 'all', label: '🔥 All deals' },
-  { id: 'flash', label: '⚡ Ending soon' },
+  { id: 'all', label: 'All deals', icon: 'flame' },
+  { id: 'flash', label: 'Ending soon', icon: 'zap' },
   ...DISCOUNT_TIERS.slice(0, 5).map((tier) => ({ id: `pct-${tier}`, label: `${tier}%+ off` })),
 ];
 
@@ -55,12 +56,12 @@ export default function DealsPage() {
     <div className="container page">
       <div className="section__header">
         <div>
-          <h1 className="section__title">🔥 Deals on Seedwel Hub</h1>
+          <h1 className="section__title"><Icon name="flame" size="0.95em" /> Deals on Seedwel Hub</h1>
           <p className="text-muted">
             Every live promotion from our sellers. Prices return to normal when the timer ends.
           </p>
         </div>
-        <Link to="/marketplace" className="section__link">Browse marketplace →</Link>
+        <Link to="/marketplace" className="section__link">Browse marketplace <Icon name="arrowRight" size={15} /></Link>
       </div>
 
       <div className="chip-row mt-16">
@@ -71,6 +72,7 @@ export default function DealsPage() {
             className={`chip ${filter === f.id ? 'active' : ''}`}
             onClick={() => setFilter(f.id)}
           >
+            {f.icon && <><Icon name={f.icon} size={15} /> </>}
             {f.label}
           </button>
         ))}
@@ -79,7 +81,7 @@ export default function DealsPage() {
       {campaigns.length > 0 && (
         <section className="section">
           <h2 className="deal-section__title">
-            <span className="deal-section__title-icon" aria-hidden="true">📢</span>
+            <span className="deal-section__title-icon" aria-hidden="true"><Icon name="megaphone" size={22} /></span>
             Seller promotions
           </h2>
           <div className="grid grid--cards mt-16">
@@ -107,7 +109,7 @@ export default function DealsPage() {
 
       <section className="section">
         <h2 className="deal-section__title">
-          <span className="deal-section__title-icon" aria-hidden="true">🏷️</span>
+          <span className="deal-section__title-icon" aria-hidden="true"><Icon name="tag" size={22} /></span>
           Discounted products
         </h2>
 

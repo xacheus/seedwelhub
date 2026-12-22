@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Icon from './Icon';
 
 export default function SearchBar({ placeholder = 'Search Seedwel Hub…', variant = 'regular', defaultValue = '' }) {
   const [query, setQuery] = useState(defaultValue || '');
@@ -22,7 +23,7 @@ export default function SearchBar({ placeholder = 'Search Seedwel Hub…', varia
         aria-label="Search"
       />
       <button type="submit" className="search-bar__btn" aria-label="Search">
-        <span className="search-bar__icon" aria-hidden="true">⌕</span>
+        <span className="search-bar__icon" aria-hidden="true"><Icon name="search" size={19} strokeWidth={2.4} /></span>
       </button>
     </form>
   );

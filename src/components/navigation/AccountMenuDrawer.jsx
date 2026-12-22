@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { logout } from '../../firebase/auth';
 import { accountMenuFor } from '../../navigation/menus';
+import Icon from '../Icon';
 
 // The account menu. Opened from the account button in the header and from the
 // menu icon on the Account page, so the account area stays clean instead of
@@ -51,7 +52,7 @@ export default function AccountMenuDrawer({ open, onClose }) {
 
   const footer = (
     <button type="button" className="menu-link menu-link--danger" onClick={handleSignOut}>
-      <span className="menu-link__icon" aria-hidden="true">🚪</span>
+      <span className="menu-link__icon" aria-hidden="true"><Icon name="logout" size={19} /></span>
       <span className="menu-link__label">Sign Out</span>
     </button>
   );

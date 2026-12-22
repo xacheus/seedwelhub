@@ -11,6 +11,7 @@ import { getPaymentsByBuyer, getPaymentsByOwner } from '../services/paymentServi
 import { getProofsByBuyer } from '../services/paymentProofService';
 import { formatCurrency, relativeTime, sortByTimestamp } from '../utils/format';
 import { PAYMENT_STATUS } from '../utils/constants';
+import Icon from '../components/Icon';
 
 // Payments a user is involved in. A seller is also a buyer, so the page shows
 // both sides behind a filter rather than hiding the money they have received.
@@ -64,7 +65,7 @@ export default function PaymentsPage() {
       {awaiting.length > 0 && (
         <div className="panel panel--info">
           <h2 className="panel__title">
-            ⏳ Awaiting seller confirmation
+            <Icon name="hourglass" size={17} /> Awaiting seller confirmation
             <Badge tone="warning" className="ml-8">{awaiting.length}</Badge>
           </h2>
           <p className="text-muted mb-16">
@@ -157,7 +158,7 @@ export default function PaymentsPage() {
                   <td>{payment.method || '—'}</td>
                   <td>
                     <StatusBadge status={payment.status} />
-                    {payment.status === PAYMENT_STATUS.CONFIRMED && ' ✅'}
+                    {payment.status === PAYMENT_STATUS.CONFIRMED && <> <Icon name="circleCheck" size={15} /></>}
                   </td>
                   <td>{relativeTime(payment.paidAt || payment.createdAt)}</td>
                 </tr>

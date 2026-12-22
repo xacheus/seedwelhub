@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import Spinner from '../Spinner';
 import { messagePreview } from '../../utils/chat';
+import Icon from '../Icon';
+import PreviewText from './PreviewText';
 
 // ---------------------------------------------------------------------------
 // Forward a message to another conversation or group. Shows the user's recent
@@ -43,11 +45,11 @@ export default function ForwardDialog({ open, targets = [], loading, message, on
         <div className="forward-dialog__head">
           <h3>Forward message</h3>
           <button type="button" className="forward-dialog__close" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
         <p className="forward-dialog__preview">
-          <small>Forwarding:</small> {message ? messagePreview(message) : ''}
+          <small>Forwarding:</small> {message ? <PreviewText text={messagePreview(message)} size={13} /> : ''}
         </p>
         <input
           className="forward-dialog__search"
@@ -75,7 +77,7 @@ export default function ForwardDialog({ open, targets = [], loading, message, on
                   <strong>{target.title}</strong>
                   <small>{target.kind === 'group' ? `Group · ${target.subtitle || ''}` : 'Direct message'}</small>
                 </span>
-                {sendingTo === target.id ? <Spinner size="sm" /> : <span aria-hidden="true">➤</span>}
+                {sendingTo === target.id ? <Spinner size="sm" /> : <Icon name="send" size={16} />}
               </button>
             ))}
         </div>

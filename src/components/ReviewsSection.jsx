@@ -7,6 +7,7 @@ import Avatar from './Avatar';
 import StarRating from './StarRating';
 import { createReview, updateReview } from '../services/reviewService';
 import { relativeTime, timestampMillis } from '../utils/format';
+import Icon from './Icon';
 
 // Interactive star picker (1–5) used by the review form.
 function StarPicker({ value, onChange, disabled = false }) {
@@ -29,7 +30,7 @@ function StarPicker({ value, onChange, disabled = false }) {
           disabled={disabled}
           aria-label={`${star} star${star === 1 ? '' : 's'}`}
         >
-          ★
+          <Icon name="star" size="1em" filled />
         </button>
       ))}
     </div>

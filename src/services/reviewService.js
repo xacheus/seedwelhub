@@ -133,7 +133,7 @@ async function notifyBusinessOwner({ businessId, productId, reviewId, authorId, 
   const businessName = String(business.name || '').trim();
   await createNotification({
     recipientId: ownerId,
-    title: 'New review ⭐',
+    title: 'New review',
     message: `${String(authorName || 'A customer').slice(0, 40)} left a ${stars}-star review${
       businessName ? ` on ${businessName.slice(0, 60)}` : ''
     }.`,

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useToast } from '../contexts/ToastContext';
+import Icon from './Icon';
 
 function absoluteUrl(url) {
   if (typeof window === 'undefined') return url;
@@ -76,7 +77,7 @@ export default function ShareTools({
   return (
     <div className={`share-tools ${compact ? 'share-tools--compact' : ''}`}>
       <button type="button" className="btn btn--primary btn--sm" onClick={share}>
-        <span aria-hidden="true">↗</span> Share
+        <Icon name="share" size={15} /> Share
       </button>
       <button type="button" className="btn btn--outline btn--sm" onClick={copy}>
         Copy link
@@ -88,7 +89,7 @@ export default function ShareTools({
           onClick={() => setQrOpen((open) => !open)}
           aria-expanded={qrOpen}
         >
-          ▦ {qrOpen ? 'Hide QR' : 'QR code'}
+          <Icon name="qrCode" size={15} /> {qrOpen ? 'Hide QR' : 'QR code'}
         </button>
       )}
       {qrOpen && showQr && (

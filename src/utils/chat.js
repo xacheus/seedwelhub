@@ -409,7 +409,7 @@ export function mapsLink(location) {
 export const EMOJI_GROUPS = [
   {
     id: 'smileys',
-    label: '😀',
+    icon: 'smile',
     name: 'Smileys & people',
     emoji: [
       '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃',
@@ -423,7 +423,7 @@ export const EMOJI_GROUPS = [
   },
   {
     id: 'gestures',
-    label: '👍',
+    icon: 'hand',
     name: 'Gestures & people',
     emoji: [
       '👍', '👎', '👌', '🤌', '🤏', '✌️', '🤞', '🫰', '🤟', '🤘',
@@ -433,7 +433,7 @@ export const EMOJI_GROUPS = [
   },
   {
     id: 'hearts',
-    label: '❤️',
+    icon: 'heart',
     name: 'Hearts & symbols',
     emoji: [
       '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔',
@@ -443,7 +443,7 @@ export const EMOJI_GROUPS = [
   },
   {
     id: 'animals',
-    label: '🐱',
+    icon: 'paw',
     name: 'Animals & nature',
     emoji: [
       '🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯',
@@ -454,7 +454,7 @@ export const EMOJI_GROUPS = [
   },
   {
     id: 'food',
-    label: '🍔',
+    icon: 'food',
     name: 'Food & drink',
     emoji: [
       '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐',
@@ -465,7 +465,7 @@ export const EMOJI_GROUPS = [
   },
   {
     id: 'objects',
-    label: '💡',
+    icon: 'lightbulb',
     name: 'Objects & activity',
     emoji: [
       '⌚', '📱', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '💾', '📷', '🎥',

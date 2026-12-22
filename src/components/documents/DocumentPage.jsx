@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import DocumentView from './DocumentView';
 import DownloadPdfButton from './DownloadPdfButton';
+import Icon from '../Icon';
 
 // Wraps a rendered document with the standard back-link, action bar and
 // print support. Used by the receipt / invoice / quotation / payment / order
@@ -16,7 +17,7 @@ export default function DocumentPage({
     <div className="container page">
       <div className="doc-page__bar">
         {backTo && (
-          <Link to={backTo} className="section__link">← {backLabel}</Link>
+          <Link to={backTo} className="section__link"><Icon name="arrowLeft" size={15} /> {backLabel}</Link>
         )}
         <div className="doc-page__actions">
           {actions}
@@ -26,7 +27,7 @@ export default function DocumentPage({
             className="btn btn--outline"
             onClick={() => window.print()}
           >
-            🖨 Print
+            <Icon name="printer" size={17} /> Print
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMarketLocation } from '../contexts/LocationContext';
 import { LOCATION_COUNTRIES } from '../utils/location';
+import Icon from './Icon';
 
 // ---------------------------------------------------------------------------
 // LocationBar — the location-aware marketplace controls.
@@ -39,7 +40,7 @@ export default function LocationBar({ noun = 'listings', className = '' }) {
 
   return (
     <div className={`loc-bar ${className}`}>
-      <span className="loc-bar__icon" aria-hidden="true">📍</span>
+      <span className="loc-bar__icon" aria-hidden="true"><Icon name="location" size={18} /></span>
       {place ? (
         <>
           <p className="loc-bar__text">
@@ -163,13 +164,13 @@ function LocationModal({ initial, detecting, statusMessage, onDetect, onSave, on
             </p>
           </div>
           <button type="button" className="loc-modal__close" onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
 
         <div className="loc-modal__body">
           <button type="button" className="loc-detect" onClick={onDetect} disabled={detecting}>
-            <span className="loc-detect__icon" aria-hidden="true">📍</span>
+            <span className="loc-detect__icon" aria-hidden="true"><Icon name="location" size={22} /></span>
             <span className="loc-detect__text">
               <strong>{detecting ? 'Finding your approximate location…' : 'Use my current location'}</strong>
               <span>Detect your country, region and town automatically (browser permission).</span>
@@ -233,7 +234,7 @@ function LocationModal({ initial, detecting, statusMessage, onDetect, onSave, on
           </div>
 
           <p className="loc-modal__privacy">
-            🔒 We only keep the town and country you choose — never your exact coordinates.
+            <Icon name="lock" size={13} /> We only keep the town and country you choose — never your exact coordinates.
           </p>
           {error && <p className="form__error loc-modal__error">{error}</p>}
         </div>

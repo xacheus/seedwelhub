@@ -12,6 +12,7 @@ import {
 import { findDuplicateReferences } from '../../services/paymentService';
 import { PROOF_STATUS, PROOF_STATUS_LABELS } from '../../utils/constants';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/format';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Seller-side review of submitted payment proofs.
@@ -44,8 +45,8 @@ export default function PaymentProofList({ proofs, order, business, onReviewed }
       setDuplicates((prev) => ({ ...prev, [proof.id]: matches }));
       showToast(
         matches.length
-          ? `⚠️ This reference appears on ${matches.length} other payment(s).`
-          : '✓ No duplicate use of this reference found.',
+          ? `This reference appears on ${matches.length} other payment(s).`
+          : 'No duplicate use of this reference found.',
         matches.length ? 'error' : 'success'
       );
     } catch {
@@ -156,14 +157,14 @@ export default function PaymentProofList({ proofs, order, business, onReviewed }
                     rel="noreferrer"
                     className="section__link"
                   >
-                    Open full evidence ↗
+                    Open full evidence <Icon name="externalLink" size={14} />
                   </a>
                 </div>
               )}
 
               {dupes && dupes.length > 0 && (
                 <div className="proof-card__alert">
-                  ⚠️ This transaction reference has been used on {dupes.length} other payment
+                  <Icon name="alert" size={15} /> This transaction reference has been used on {dupes.length} other payment
                   record(s). Verify with your bank or mobile money statement before confirming.
                 </div>
               )}

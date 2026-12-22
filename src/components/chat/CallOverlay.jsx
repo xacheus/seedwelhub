@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import { formatDuration } from '../../utils/chat';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Voice / video call overlay — UI scaffold ONLY.
@@ -98,7 +99,7 @@ export default function CallOverlay({ call, onClose }) {
             aria-pressed={micMuted}
             aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
           >
-            {micMuted ? '🔇' : '🎙️'}
+            <Icon name={micMuted ? 'micOff' : 'mic'} size={22} />
           </button>
           <button
             type="button"
@@ -106,7 +107,7 @@ export default function CallOverlay({ call, onClose }) {
             onClick={onClose}
             aria-label="End call"
           >
-            📞
+            <Icon name="phoneOff" size={22} />
           </button>
           {video && (
             <button
@@ -116,7 +117,7 @@ export default function CallOverlay({ call, onClose }) {
               aria-label="Switch camera"
               title="Switch camera"
             >
-              🔄
+              <Icon name="switchCamera" size={22} />
             </button>
           )}
         </div>

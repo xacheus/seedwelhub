@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Spinner from '../Spinner';
 import { isImageFile, MAX_IMAGE_BYTES } from '../../cloudinary/upload';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // "Change Group Photo" dialog — admin only.
@@ -156,7 +157,7 @@ export default function GroupPhotoEditor({ open, currentPhoto = '', onCancel, on
               {currentPhoto ? (
                 <img src={currentPhoto} alt="Current group photo" />
               ) : (
-                <span aria-hidden="true">👥</span>
+                <span aria-hidden="true"><Icon name="users" size={48} strokeWidth={1.4} /></span>
               )}
             </div>
             <p className="chat-aside__note">

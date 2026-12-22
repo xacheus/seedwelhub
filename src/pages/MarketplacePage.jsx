@@ -10,6 +10,7 @@ import { useMarketLocation } from '../contexts/LocationContext';
 import { marketplaceProducts } from '../services/productService';
 import { BUSINESS_CATEGORIES } from '../utils/constants';
 import { PROXIMITY_OPTIONS, proximityOption, rankGroups } from '../utils/location';
+import Icon from '../components/Icon';
 
 export default function MarketplacePage() {
   const { user, isSeller, businessesLoading } = useAuth();
@@ -101,7 +102,7 @@ export default function MarketplacePage() {
           signed-in buyers who are not sellers yet. */}
       {user && !isSeller && !businessesLoading && (
         <div className="sell-cta" role="region" aria-label="Start selling">
-          <div className="sell-cta__icon" aria-hidden="true">🚀</div>
+          <div className="sell-cta__icon" aria-hidden="true"><Icon name="rocket" size={26} /></div>
           <div className="sell-cta__body">
             <strong>You can sell here too.</strong>
             <span>Your Seedwel account works for buying and selling — set up a store in a few minutes.</span>

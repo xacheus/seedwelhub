@@ -171,7 +171,7 @@ export async function submitPaymentProof({
   if (ownerId && ownerId !== buyerId) {
     await createNotification({
       recipientId: ownerId,
-      title: 'Payment proof submitted 🧾',
+      title: 'Payment proof submitted',
       message: `${buyerName || 'A buyer'} submitted proof of ${formatCurrency(numericAmount, currency)} for order ${order?.orderNumber || invoice?.invoiceNumber || ''}. Review and confirm or reject it.`,
       type: NOTIFICATION_TYPES.PAYMENTS,
       related: sellerRelated,
@@ -180,7 +180,7 @@ export async function submitPaymentProof({
 
   await createNotification({
     recipientId: buyerId,
-    title: 'Payment proof received ⏳',
+    title: 'Payment proof received',
     message: `Your payment proof for ${order?.orderNumber || invoice?.invoiceNumber || 'your order'} is awaiting confirmation by the seller.`,
     type: NOTIFICATION_TYPES.PAYMENTS,
     related,
@@ -288,7 +288,7 @@ export async function confirmPaymentProof(proof, { reviewerId, business = null, 
   if (proof.buyerId) {
     await createNotification({
       recipientId: proof.buyerId,
-      title: 'Payment confirmed ✅',
+      title: 'Payment confirmed',
       message: `Your payment of ${formatCurrency(Number(proof.amount) || 0, proof.currency || 'UGX')} for ${
         proof.orderNumber || proof.invoiceNumber || 'your order'
       } was confirmed${receipt?.id ? ' and your receipt is ready' : ''}.`,
@@ -327,7 +327,7 @@ export async function rejectPaymentProof(proof, { reviewerId, reason = '' } = {}
   if (proof.buyerId) {
     await createNotification({
       recipientId: proof.buyerId,
-      title: 'Payment proof rejected ⚠️',
+      title: 'Payment proof rejected',
       message: `Your payment proof for ${proof.orderNumber || 'your order'} was not accepted.${reason ? ` Reason: ${reason}` : ''} Please check the details and submit again.`,
       type: NOTIFICATION_TYPES.PAYMENTS,
       related: {
@@ -374,7 +374,7 @@ export async function requestMoreInfo(proof, { reviewerId, note = '' } = {}) {
   if (proof.buyerId) {
     await createNotification({
       recipientId: proof.buyerId,
-      title: 'More information needed 📝',
+      title: 'More information needed',
       message: `The seller needs more information about your payment proof for ${proof.orderNumber || proof.invoiceNumber || 'your order'}.${note ? ` Note: ${String(note).slice(0, 200)}` : ''} Please review and resubmit.`,
       type: NOTIFICATION_TYPES.PAYMENTS,
       related: {

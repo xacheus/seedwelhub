@@ -183,7 +183,7 @@ export async function placeOrderLocal({
   if (ownerId && ownerId !== buyerId) {
     await createNotification({
       recipientId: ownerId,
-      title: 'New order 🛒',
+      title: 'New order',
       message: `${buyerName || 'A buyer'} placed an order for ${itemLabel} (${quantity} item${quantity === 1 ? '' : 's'}). Total ${formatCurrency(total, orderCurrency)}.`,
       type: 'orders',
       related,
@@ -192,7 +192,7 @@ export async function placeOrderLocal({
 
   await createNotification({
     recipientId: buyerId,
-    title: 'Order placed ✅',
+    title: 'Order placed',
     message: `Your order ${order.orderNumber} was placed for ${quantity} item${quantity === 1 ? '' : 's'} — total ${formatCurrency(total, orderCurrency)}.`,
     type: 'orders',
     related,
@@ -237,7 +237,7 @@ export async function dispatchOrder(order, { trackingNumber = '', courierName = 
   if (order.buyerId) {
     await createNotification({
       recipientId: order.buyerId,
-      title: 'Order dispatched 🚚',
+      title: 'Order dispatched',
       message: `Order ${order.orderNumber} has been dispatched${update.courierName ? ` with ${update.courierName}` : ''}${update.trackingNumber ? ` (tracking ${update.trackingNumber})` : ''}.`,
       type: 'orders',
       related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_dispatched' },
@@ -284,7 +284,7 @@ export async function confirmDelivery(order, buyerId) {
   if (sellerId && sellerId !== buyerId) {
     await createNotification({
       recipientId: sellerId,
-      title: 'Delivery confirmed ✅',
+      title: 'Delivery confirmed',
       message: `The buyer confirmed delivery of order ${order.orderNumber}. You can mark it complete.`,
       type: 'orders',
       related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_delivered' },
@@ -310,7 +310,7 @@ export async function completeOrder(order, actorId) {
   if (other) {
     await createNotification({
       recipientId: other,
-      title: 'Order completed 🎉',
+      title: 'Order completed',
       message: `Order ${order.orderNumber} has been marked complete.`,
       type: 'orders',
       related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_completed' },
@@ -337,7 +337,7 @@ export async function reportOrderIssue(order, { issue = 'other', note = '' }, bu
   if (sellerId && sellerId !== buyerId) {
     await createNotification({
       recipientId: sellerId,
-      title: 'Buyer reported a problem ⚠️',
+      title: 'Buyer reported a problem',
       message: `A problem was reported on order ${order.orderNumber}: ${ORDER_ISSUE_LABELS[safeIssue] || safeIssue}. Open the order to respond.`,
       type: 'orders',
       related: { orderId: order.id, orderNumber: order.orderNumber, event: 'order_issue' },

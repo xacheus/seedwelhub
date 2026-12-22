@@ -27,6 +27,7 @@ import {
   combineDateTime,
   splitDateTime,
 } from '../../utils/promotions';
+import Icon from '../../components/Icon';
 
 function emptyForm(currency = 'UGX') {
   const now = new Date();
@@ -283,7 +284,7 @@ export default function PromotionsTab({ user, business }) {
           </p>
         </div>
         <Button variant={showForm ? 'ghost' : 'primary'} onClick={() => (showForm ? reset() : setShowForm(true))}>
-          {showForm ? 'Cancel' : '+ Create promotion'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> Create promotion</>}
         </Button>
       </div>
 
@@ -449,7 +450,7 @@ export default function PromotionsTab({ user, business }) {
             <label className="form__label" htmlFor="promo-image">Promotion image</label>
             <div className="image-url-field">
               <div className="image-url-field__preview">
-                {form.image ? <img src={form.image} alt="" /> : <span aria-hidden="true">🖼️</span>}
+                {form.image ? <img src={form.image} alt="" /> : <span aria-hidden="true"><Icon name="image" size={24} /></span>}
               </div>
               <div className="image-url-field__inputs">
                 <input
@@ -489,7 +490,7 @@ export default function PromotionsTab({ user, business }) {
                         className="form__input"
                         value={form.bannerHeadline}
                         onChange={set('bannerHeadline')}
-                        placeholder="🔥 WEEKEND SALE"
+                        placeholder="WEEKEND SALE"
                       />
                     </div>
                     <div className="form__group">
@@ -510,7 +511,7 @@ export default function PromotionsTab({ user, business }) {
                         {form.bannerImage || form.image ? (
                           <img src={form.bannerImage || form.image} alt="" />
                         ) : (
-                          <span aria-hidden="true">🖼️</span>
+                          <span aria-hidden="true"><Icon name="image" size={24} /></span>
                         )}
                       </div>
                       <div className="image-url-field__inputs">
@@ -567,7 +568,7 @@ export default function PromotionsTab({ user, business }) {
           <EmptyState
             title="No promotions yet"
             message="Create your first promotion — set the discount and the dates, and Seedwel Hub handles the rest."
-            action={<Button variant="primary" onClick={() => setShowForm(true)}>+ Create promotion</Button>}
+            action={<Button variant="primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> Create promotion</Button>}
           />
         )}
         {!promotions.loading && list.length > 0 && (
@@ -590,7 +591,7 @@ export default function PromotionsTab({ user, business }) {
                         {promo.image ? (
                           <img loading="lazy" decoding="async" src={promo.image} alt="" className="cell-media__img" />
                         ) : (
-                          <span className="cell-media__img cell-media__img--empty">🏷️</span>
+                          <span className="cell-media__img cell-media__img--empty"><Icon name="tag" size={18} /></span>
                         )}
                         <div>
                           <div className="font-700">{promo.title}</div>

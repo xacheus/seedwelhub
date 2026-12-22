@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cloudinaryUrl } from '../utils/media';
+import Icon from './Icon';
 
 /**
  * Full-screen product image viewer.
@@ -52,7 +53,7 @@ export default function ImageLightbox({ images = [], startIndex = 0, alt = '', o
       aria-label={alt || 'Product image'}
     >
       <button type="button" className="lightbox__close" onClick={onClose} aria-label="Close image viewer">
-        ✕
+        <Icon name="close" size={20} />
       </button>
 
       <div className="lightbox__stage" onClick={onClose}>
@@ -73,7 +74,7 @@ export default function ImageLightbox({ images = [], startIndex = 0, alt = '', o
             onClick={prev}
             aria-label="Previous image"
           >
-            ‹
+            <Icon name="chevronLeft" size={26} />
           </button>
           <button
             type="button"
@@ -81,7 +82,7 @@ export default function ImageLightbox({ images = [], startIndex = 0, alt = '', o
             onClick={next}
             aria-label="Next image"
           >
-            ›
+            <Icon name="chevronRight" size={26} />
           </button>
           <div className="lightbox__counter">{index + 1} / {list.length}</div>
           <div className="lightbox__thumbs">

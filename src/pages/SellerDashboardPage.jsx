@@ -88,6 +88,7 @@ import {
   PRODUCT_CSV_HEADERS,
   INVENTORY_CSV_HEADERS,
 } from '../utils/csv';
+import Icon from '../components/Icon';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -661,14 +662,14 @@ function OverviewTab({ user, business, productCount, lowStock }) {
   );
 
   const quickLinks = [
-    { tab: 'products', label: 'Add product', icon: '➕', desc: productCount > 0 ? `${productCount} live` : 'No products yet' },
-    { tab: 'inventory', label: 'Inventory', icon: '📦', desc: lowStock > 0 ? `${lowStock} low stock` : 'Stock healthy' },
-    { tab: 'import', label: 'Bulk import (CSV)', icon: '📥', desc: 'Upload many at once' },
-    { tab: 'quotations', label: 'Quotations', icon: '🧾', desc: 'Price a sale' },
-    { tab: 'orders', label: 'Orders', icon: '🛍️', desc: openOrders.length ? `${openOrders.length} open` : 'No open orders' },
-    { tab: 'promotions', label: 'Promotions', icon: '🏷️', desc: 'Discounts & deals' },
-    { tab: 'channels', label: 'Where you sell', icon: '📣', desc: 'Share your store' },
-    { tab: 'payment-settings', label: 'Payment details', icon: '💳', desc: 'How buyers pay you' },
+    { tab: 'products', label: 'Add product', icon: 'plus', desc: productCount > 0 ? `${productCount} live` : 'No products yet' },
+    { tab: 'inventory', label: 'Inventory', icon: 'package', desc: lowStock > 0 ? `${lowStock} low stock` : 'Stock healthy' },
+    { tab: 'import', label: 'Bulk import (CSV)', icon: 'upload', desc: 'Upload many at once' },
+    { tab: 'quotations', label: 'Quotations', icon: 'clipboard', desc: 'Price a sale' },
+    { tab: 'orders', label: 'Orders', icon: 'shoppingBag', desc: openOrders.length ? `${openOrders.length} open` : 'No open orders' },
+    { tab: 'promotions', label: 'Promotions', icon: 'tag', desc: 'Discounts & deals' },
+    { tab: 'channels', label: 'Where you sell', icon: 'megaphone', desc: 'Share your store' },
+    { tab: 'payment-settings', label: 'Payment details', icon: 'creditCard', desc: 'How buyers pay you' },
   ];
 
   return (
@@ -677,7 +678,7 @@ function OverviewTab({ user, business, productCount, lowStock }) {
         <div className="overview-head">
           <div className="overview-head__copy">
             <h2 className="panel__title">
-              {business.isVerified ? 'Verified seller ✓' : 'Welcome back 👋'}
+              {business.isVerified ? <>Verified seller <Icon name="badgeCheck" size={18} /></> : 'Welcome back'}
             </h2>
             <p className="text-muted">
               Here's how <strong>{business.name}</strong> is doing and where you can act.
@@ -686,7 +687,7 @@ function OverviewTab({ user, business, productCount, lowStock }) {
             </p>
           </div>
           <Link to={`/store/${business.id}`} className="btn btn--ghost btn--sm">
-            View storefront ↗
+            View storefront <Icon name="externalLink" size={14} />
           </Link>
         </div>
       </div>
@@ -738,12 +739,12 @@ function OverviewTab({ user, business, productCount, lowStock }) {
         <div className="grid grid--2 mt-8 overview-actions">
           {quickLinks.map((action) => (
             <Link key={action.tab} to={`/seller?tab=${action.tab}`} className="overview-action">
-              <span className="overview-action__icon" aria-hidden="true">{action.icon}</span>
+              <span className="overview-action__icon" aria-hidden="true"><Icon name={action.icon} size={21} /></span>
               <span className="overview-action__text">
                 <strong>{action.label}</strong>
                 <span>{action.desc}</span>
               </span>
-              <span className="overview-action__go" aria-hidden="true">›</span>
+              <span className="overview-action__go" aria-hidden="true"><Icon name="chevronRight" size={18} /></span>
             </Link>
           ))}
         </div>
@@ -822,7 +823,7 @@ function OrdersTab({ user, business }) {
       await updateOrderStatus(order.id, status);
       refresh();
       showToast(`${order.orderNumber} → ${status}.`, 'success');
-      notifyBuyer(order, 'Order update 🚚', `Your order ${order.orderNumber} is now "${status}".`);
+      notifyBuyer(order, 'Order update', `Your order ${order.orderNumber} is now "${status}".`);
     } catch (err) {
       showToast(err.message || 'Could not update the order status.', 'error');
     }
@@ -947,7 +948,7 @@ function LineItemsEditor({ items, onChange, currency, mode = 'quotation' }) {
     <div className="form__group">
       <div className="dash-toolbar">
         <label className="form__label">Items *</label>
-        <Button type="button" variant="ghost" size="sm" onClick={add}>+ Add item</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={add}><Icon name="plus" size={15} /> Add item</Button>
       </div>
 
       {list.length === 0 && (
@@ -1023,7 +1024,7 @@ function LineItemsEditor({ items, onChange, currency, mode = 'quotation' }) {
                 onClick={() => remove(i)}
                 aria-label={`Remove item ${i + 1}`}
               >
-                ✕
+                <Icon name="close" size={15} />
               </button>
             </div>
           ))}
@@ -1199,7 +1200,7 @@ function QuotationsTab({ business, user }) {
       {requests.length > 0 && (
         <div className="panel mt-16">
           <h2 className="panel__title">
-            🔔 New quotation requests ({requests.length})
+            <Icon name="bell" size={18} /> New quotation requests ({requests.length})
           </h2>
           <div className="request-list">
             {requests.map((request) => {
@@ -1276,7 +1277,7 @@ function QuotationsTab({ business, user }) {
           </p>
         </div>
         <Button variant={showForm ? 'ghost' : 'primary'} onClick={() => (showForm ? reset() : setShowForm(true))}>
-          {showForm ? 'Cancel' : '+ New quotation'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> New quotation</>}
         </Button>
       </div>
 
@@ -1344,7 +1345,7 @@ function QuotationsTab({ business, user }) {
             <EmptyState
               title="No quotations yet"
               message="Create a quotation to price a sale for a customer without an order."
-              action={<Button variant="primary" onClick={() => setShowForm(true)}>+ New quotation</Button>}
+              action={<Button variant="primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> New quotation</Button>}
             />
           </div>
         )}
@@ -1535,7 +1536,7 @@ function InvoicesTab({ business }) {
           <p className="text-muted">Bill a customer and record payments until the balance is cleared.</p>
         </div>
         <Button variant={showForm ? 'ghost' : 'primary'} onClick={() => (showForm ? reset() : setShowForm(true))}>
-          {showForm ? 'Cancel' : '+ New invoice'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> New invoice</>}
         </Button>
       </div>
 
@@ -1597,7 +1598,7 @@ function InvoicesTab({ business }) {
             <EmptyState
               title="No invoices yet"
               message="Create an invoice to bill a customer, then record payments against it."
-              action={<Button variant="primary" onClick={() => setShowForm(true)}>+ New invoice</Button>}
+              action={<Button variant="primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> New invoice</Button>}
             />
           </div>
         )}
@@ -1775,7 +1776,7 @@ function ReceiptsTab({ business }) {
           <p className="text-muted">Issue a receipt the moment a customer pays — cash, mobile money or bank.</p>
         </div>
         <Button variant={showForm ? 'ghost' : 'primary'} onClick={() => (showForm ? reset() : setShowForm(true))}>
-          {showForm ? 'Cancel' : '+ Issue receipt'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> Issue receipt</>}
         </Button>
       </div>
 
@@ -1878,7 +1879,7 @@ function ReceiptsTab({ business }) {
             <EmptyState
               title="No receipts yet"
               message="Issue a receipt whenever you receive a payment from a customer."
-              action={<Button variant="primary" onClick={() => setShowForm(true)}>+ Issue receipt</Button>}
+              action={<Button variant="primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> Issue receipt</Button>}
             />
           </div>
         )}
@@ -1937,7 +1938,7 @@ function ChannelsTab({ business, stats }) {
   const channels = [
     {
       key: 'store',
-      icon: '🏪',
+      icon: 'store',
       title: 'Your Seedwel storefront',
       description:
         'Your own branded page on Seedwel Hub with all your products, services and contact details.',
@@ -1949,7 +1950,7 @@ function ChannelsTab({ business, stats }) {
     },
     {
       key: 'marketplace',
-      icon: '🛒',
+      icon: 'cart',
       title: 'Seedwel Marketplace',
       description:
         'Every product you list appears in the public marketplace where buyers browse and search.',
@@ -1961,7 +1962,7 @@ function ChannelsTab({ business, stats }) {
     },
     {
       key: 'directory',
-      icon: '📇',
+      icon: 'contact',
       title: 'Business directory',
       description:
         'Buyers find you by category and location in the Seedwel business directory.',
@@ -1973,7 +1974,7 @@ function ChannelsTab({ business, stats }) {
     },
     {
       key: 'quotes',
-      icon: '🧾',
+      icon: 'receipt',
       title: 'Quotations, invoices & receipts',
       description:
         'Sell directly to a customer: send a quotation, convert it to an invoice, record payments and issue receipts.',
@@ -1984,7 +1985,7 @@ function ChannelsTab({ business, stats }) {
     },
     {
       key: 'messages',
-      icon: '💬',
+      icon: 'chat',
       title: 'Direct messages & groups',
       description:
         'Close deals in chat with buyers, or post offers to trading groups you belong to.',
@@ -1995,7 +1996,7 @@ function ChannelsTab({ business, stats }) {
     },
     {
       key: 'whatsapp',
-      icon: '📱',
+      icon: 'smartphone',
       title: 'WhatsApp orders',
       description: whatsappNumber
         ? 'Buyers can tap through from your store straight into a WhatsApp chat with you.'
@@ -2024,7 +2025,7 @@ function ChannelsTab({ business, stats }) {
         {channels.map((c) => (
           <div key={c.key} className="panel channel-card">
             <div className="channel-card__head">
-              <span className="channel-card__icon" aria-hidden="true">{c.icon}</span>
+              <span className="channel-card__icon" aria-hidden="true"><Icon name={c.icon} size={22} /></span>
               <div>
                 <h3 className="channel-card__title">{c.title}</h3>
                 <span className={`badge badge--${c.statusTone === 'ok' ? 'success' : 'warning'}`}>
@@ -2099,7 +2100,7 @@ function ImageUrlField({ value, onChange, label = 'Image URL', id }) {
           {value && valid ? (
             <img loading="lazy" decoding="async" src={value} alt="" onError={(e) => { e.currentTarget.style.opacity = 0.15; }} />
           ) : (
-            <span aria-hidden="true">🖼️</span>
+            <span aria-hidden="true"><Icon name="image" size={24} /></span>
           )}
         </div>
         <div className="image-url-field__inputs">
@@ -2251,7 +2252,7 @@ function ProductsTab({ user, business, products, showToast }) {
           <p className="text-muted">Everything here shows on your storefront and in the marketplace.</p>
         </div>
         <Button variant={showForm ? 'ghost' : 'primary'} onClick={() => (showForm ? reset() : setShowForm(true))}>
-          {showForm ? 'Cancel' : '+ Add product'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> Add product</>}
         </Button>
       </div>
 
@@ -2325,7 +2326,7 @@ function ProductsTab({ user, business, products, showToast }) {
                   {form.image && isValidImageUrl(form.image) ? (
                     <img src={form.image} alt={form.name || 'Product preview'} />
                   ) : (
-                    <span className="product-preview__media-empty" aria-hidden="true">📦</span>
+                    <span className="product-preview__media-empty" aria-hidden="true"><Icon name="package" size={30} /></span>
                   )}
                 </div>
                 <div className="product-preview__body">
@@ -2366,7 +2367,7 @@ function ProductsTab({ user, business, products, showToast }) {
           <EmptyState
             title="No products yet"
             message="Add your first product, or import a batch from CSV."
-            action={<Button variant="primary" onClick={() => setShowForm(true)}>+ Add product</Button>}
+            action={<Button variant="primary" onClick={() => setShowForm(true)}><Icon name="plus" size={16} /> Add product</Button>}
           />
         )}
         {!products.loading && list.length > 0 && (
@@ -2390,7 +2391,7 @@ function ProductsTab({ user, business, products, showToast }) {
                         {p.image ? (
                           <img loading="lazy" decoding="async" src={p.image} alt="" className="cell-media__img" />
                         ) : (
-                          <span className="cell-media__img cell-media__img--empty">📦</span>
+                          <span className="cell-media__img cell-media__img--empty"><Icon name="package" size={18} /></span>
                         )}
                         <div>
                           <Link to={`/product/${p.id}`} className="table__link">{p.name}</Link>
@@ -2503,7 +2504,7 @@ function InventoryTab({ user, business, inventory, showToast }) {
           <p className="text-muted">Track stock per SKU, set low-stock alerts and keep an image for each item.</p>
         </div>
         <Button variant={showForm ? 'ghost' : 'primary'} onClick={() => setShowForm((v) => !v)}>
-          {showForm ? 'Cancel' : '+ Add stock item'}
+          {showForm ? 'Cancel' : <><Icon name="plus" size={16} /> Add stock item</>}
         </Button>
       </div>
 
@@ -2597,7 +2598,7 @@ function InventoryTab({ user, business, inventory, showToast }) {
                         {item.image ? (
                           <img loading="lazy" decoding="async" src={item.image} alt="" className="cell-media__img" />
                         ) : (
-                          <span className="cell-media__img cell-media__img--empty">📦</span>
+                          <span className="cell-media__img cell-media__img--empty"><Icon name="package" size={18} /></span>
                         )}
                         <div>
                           <strong>{item.productName}</strong>
@@ -2611,9 +2612,9 @@ function InventoryTab({ user, business, inventory, showToast }) {
                     <td>{item.warehouse || '—'}</td>
                     <td>
                       <div className="qty-adjust">
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => adjust(item, -1)} aria-label="Decrease">−</button>
+                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => adjust(item, -1)} aria-label="Decrease"><Icon name="minus" size={14} strokeWidth={2.4} /></button>
                         <span>{formatNumber(item.quantity)} {item.unit || ''}</span>
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => adjust(item, 1)} aria-label="Increase">+</button>
+                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => adjust(item, 1)} aria-label="Increase"><Icon name="plus" size={14} strokeWidth={2.4} /></button>
                       </div>
                     </td>
                     <td>{formatCurrency(item.costPrice, currencyCode(item.currency || business?.currency))}</td>
@@ -2782,7 +2783,7 @@ function ImportTab({ user, business, showToast, onImported }) {
                     : downloadCsv('seedwel-inventory-sample.csv', inventorySampleCsv())
                 }
               >
-                ⬇ Download {kind === 'products' ? 'product' : 'inventory'} sample CSV
+                <Icon name="download" size={15} /> Download {kind === 'products' ? 'product' : 'inventory'} sample CSV
               </Button>
             </div>
           </li>
@@ -2859,7 +2860,7 @@ function ImportTab({ user, business, showToast, onImported }) {
                       {r.data.image && isValidImageUrl(r.data.image) ? (
                         <img loading="lazy" decoding="async" src={r.data.image} alt="" className="cell-media__img" />
                       ) : (
-                        <span className="cell-media__img cell-media__img--empty">🖼️</span>
+                        <span className="cell-media__img cell-media__img--empty"><Icon name="image" size={18} /></span>
                       )}
                     </td>
                     <td>{kind === 'products' ? r.data.name : r.data.productName}</td>

@@ -3,6 +3,7 @@
 import Spinner from './Spinner';
 import { Skeleton, SkeletonText, SkeletonGrid } from './Skeleton';
 import { WATERMARK_LOGO } from '../assets';
+import Icon from './Icon';
 
 export function LoadingState({ label = 'Loading…', variant = 'skeleton' }) {
   // Skeletons keep the layout stable while content loads (design system);
@@ -40,7 +41,7 @@ export function ErrorState({ message = 'Something went wrong.', onRetry, title =
   return (
     <div className="page-state page-state--error">
       <div className="error-icon" aria-hidden="true">
-        !
+        <Icon name="exclamation" size={30} strokeWidth={3} />
       </div>
       <h3 className="page-state__title">{title}</h3>
       <p className="page-state__message">{message}</p>

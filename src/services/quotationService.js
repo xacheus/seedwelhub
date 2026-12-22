@@ -144,7 +144,7 @@ export async function requestQuotation({
   if (ownerId && ownerId !== customerId) {
     await createNotification({
       recipientId: ownerId,
-      title: 'New quotation request 📝',
+      title: 'New quotation request',
       message: `${customerName || 'A buyer'} requested a quotation for ${productService} (qty ${Number(quantity) || 1}).`,
       type: NOTIFICATION_TYPES.QUOTATIONS,
       related,
@@ -153,7 +153,7 @@ export async function requestQuotation({
 
   await createNotification({
     recipientId: customerId,
-    title: 'Quotation request sent ✅',
+    title: 'Quotation request sent',
     message: `Your request ${number} was sent to ${businessName || 'the seller'}. You'll be notified when they respond.`,
     type: NOTIFICATION_TYPES.QUOTATIONS,
     related,
@@ -187,9 +187,9 @@ export async function respondToQuotationRequest(quotation, action, { note = '' }
     clarify: `${quotation.businessName || 'The seller'} needs more information for ${quotation.quotationNumber}.${note ? ` "${note}"` : ''}`,
   };
   const titles = {
-    accept: 'Quotation request accepted ✅',
+    accept: 'Quotation request accepted',
     decline: 'Quotation request declined',
-    clarify: 'Clarification requested 💬',
+    clarify: 'Clarification requested',
   };
 
   if (quotation.customerId) {
@@ -229,7 +229,7 @@ export async function sendQuotation(quotation, payload = {}) {
   if (quotation.customerId) {
     await createNotification({
       recipientId: quotation.customerId,
-      title: 'Quotation received 📝',
+      title: 'Quotation received',
       message: `${quotation.businessName || 'A seller'} sent you quotation ${quotation.quotationNumber}. Open it to review, download the PDF or accept.`,
       type: NOTIFICATION_TYPES.QUOTATIONS,
       related: {
@@ -272,7 +272,7 @@ export async function decideQuotation(quotation, accepted, { note = '' } = {}) {
   if (sellerId) {
     await createNotification({
       recipientId: sellerId,
-      title: accepted ? 'Quotation accepted 🎉' : 'Quotation declined',
+      title: accepted ? 'Quotation accepted' : 'Quotation declined',
       message: accepted
         ? `${quotation.customerName || 'The buyer'} accepted quotation ${quotation.quotationNumber}. You can now raise an invoice.`
         : `${quotation.customerName || 'The buyer'} declined quotation ${quotation.quotationNumber}.${note ? ` "${note}"` : ''}`,

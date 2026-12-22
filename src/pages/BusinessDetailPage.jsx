@@ -19,6 +19,7 @@ import { getServicesByBusiness } from '../services/serviceService';
 import { getReviewsForBusiness } from '../services/reviewService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import Icon from '../components/Icon';
 
 export default function BusinessDetailPage() {
   const { id } = useParams();
@@ -66,7 +67,7 @@ export default function BusinessDetailPage() {
   return (
     <div className="container page">
       <div className="mt-8 mb-16">
-        <Link to="/businesses" className="section__link">← Back to Businesses</Link>
+        <Link to="/businesses" className="section__link"><Icon name="arrowLeft" size={15} /> Back to Businesses</Link>
       </div>
 
       {/* Profile hero */}
@@ -81,8 +82,8 @@ export default function BusinessDetailPage() {
             <h1 className="profile-hero__name">{business.name || 'Unnamed business'}</h1>
             <div className="flex items-center gap-8 flex-wrap">
               {business.category && <Badge tone="info">{business.category}</Badge>}
-              {business.isVerified && <Badge tone="success">✓ Verified</Badge>}
-              {location && <span className="profile-hero__meta">📍 {location}</span>}
+              {business.isVerified && <Badge tone="success"><Icon name="check" size={12} strokeWidth={2.6} /> Verified</Badge>}
+              {location && <span className="profile-hero__meta"><Icon name="location" size={14} /> {location}</span>}
             </div>
             <div className="mt-8">
               <StarRating rating={averageRating} count={totalReviews} />
@@ -90,10 +91,10 @@ export default function BusinessDetailPage() {
           </div>
           <div className="profile-hero__actions">
             <Link to={`/quotations/request?businessId=${business.id}`} className="btn btn--primary">
-              📝 Request Quotation
+              <Icon name="clipboard" size={16} /> Request Quotation
             </Link>
             <button type="button" className="btn btn--outline" onClick={contact} disabled={startingConversation}>
-              {startingConversation ? 'Opening…' : '💬 Contact'}
+              {startingConversation ? 'Opening…' : <><Icon name="chat" size={16} /> Contact</>}
             </button>
           </div>
         </div>

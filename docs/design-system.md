@@ -30,7 +30,7 @@ Prefer existing shared components in `src/components/` (`Button`, `Badge`, `Prod
 
 ### Icons, skeletons and images
 
-- **Icons**: interface glyphs use `src/components/Icon.jsx` (inline SVG, `currentColor`), never emoji — emoji render differently per platform and break the one-marketplace identity. New surfaces must use `<Icon name="…" />`; legacy emoji are being replaced screen by screen. User-generated content (messages, reviews) keeps whatever the user typed.
+- **Icons**: interface glyphs use `src/components/Icon.jsx` (inline SVG, `currentColor`), never emoji — emoji render differently per platform and break the one-marketplace identity. New surfaces must use `<Icon name="…" />`. Plain strings cannot hold SVG, so toast messages and notification titles carry no glyph, and stored message previews are drawn through `src/components/chat/PreviewText.jsx`, which swaps the leading type emoji for an icon. User-generated content (messages, reviews) keeps whatever the user typed.
 - **Loading**: content blocks use `Skeleton` / `SkeletonCard` / `SkeletonGrid` (see `src/components/Skeleton.jsx`) so layout stays stable; `Spinner` is for inline/button-sized waits. `LoadingState` renders the skeleton page shape by default.
 - **Images**: `Image` delivers Cloudinary assets through the presets in `src/utils/media.js` — normal presets are `card 400` (400px), `detail 800` (800px), `preview 1200` (1200px) and `avatar 200` (200px) (`f_auto,q_auto`) — and honours **low-data mode** (Settings → Privacy). In low-data mode every preset requests `q_auto:low` and shrinks width in BOTH `src` and `srcSet`:
   - `card`, `detail` and `preview` are capped at **400px** (`w_400`), and low-data `srcSet` candidates stay ≤400px (never `w_800` or `w_1200`).

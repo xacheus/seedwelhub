@@ -1,25 +1,26 @@
 import { Link } from 'react-router-dom';
 import { REAL_LOGO } from '../assets';
 import { APP_NAME, APP_TAGLINE } from '../utils/constants';
+import Icon from '../components/Icon';
 
 const VALUES = [
   {
-    icon: '🛡️',
+    icon: 'shield',
     title: 'Trust by design',
     body: 'Verified sellers, reviewed payment proofs and an auditable record behind every transaction. Nothing is marked paid on a screenshot alone.',
   },
   {
-    icon: '📄',
+    icon: 'file',
     title: 'Real business tooling',
     body: 'Quotations, invoices, receipts and payment records are first-class documents — numbered, branded and downloadable as PDFs.',
   },
   {
-    icon: '🌍',
+    icon: 'globe',
     title: 'Built for local trade',
     body: 'Multi-currency support and the payment methods traders actually use, from mobile money to bank transfer.',
   },
   {
-    icon: '🤝',
+    icon: 'handshake',
     title: 'Both sides protected',
     body: 'Buyers get records and recourse. Sellers get verification, order visibility and fraud alerts.',
   },
@@ -54,7 +55,7 @@ export default function AboutCompanyPage() {
         <div className="about-values">
           {VALUES.map((value) => (
             <div key={value.title} className="about-value">
-              <span className="about-value__icon" aria-hidden="true">{value.icon}</span>
+              <span className="about-value__icon" aria-hidden="true"><Icon name={value.icon} size={30} /></span>
               <h3 className="about-value__title">{value.title}</h3>
               <p className="about-value__body">{value.body}</p>
             </div>

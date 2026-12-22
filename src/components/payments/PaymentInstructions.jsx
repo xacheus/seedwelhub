@@ -3,6 +3,7 @@ import useAsync from '../../hooks/useAsync';
 import { getPaymentInstructionsForBuyer } from '../../services/sellerPaymentService';
 import { sellerPaymentMethodType } from '../../utils/constants';
 import { formatCurrency } from '../../utils/format';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Shows the seller's payment details to a buyer at checkout / payment time.
@@ -67,7 +68,7 @@ export default function PaymentInstructions({
           return (
             <div key={method.id} className="pay-method">
               <div className="pay-method__head">
-                <span className="pay-method__icon" aria-hidden="true">{type?.icon || '💳'}</span>
+                <span className="pay-method__icon" aria-hidden="true"><Icon name={type?.icon || 'creditCard'} size={20} /></span>
                 <span className="pay-method__name">{method.label || type?.label || 'Payment method'}</span>
               </div>
 
@@ -89,7 +90,7 @@ export default function PaymentInstructions({
       </div>
 
       <p className="pay-warning">
-        ⚠️ Only pay using the details shown here. If anyone asks you to pay a different account,
+        <Icon name="alert" size={15} /> Only pay using the details shown here. If anyone asks you to pay a different account,
         stop and report it — Seedwel Hub will never change these details by message.
       </p>
     </div>

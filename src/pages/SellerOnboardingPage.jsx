@@ -17,6 +17,7 @@ import {
   DEFAULT_CURRENCY,
   currencyCode,
 } from '../utils/constants';
+import Icon from '../components/Icon';
 
 const EMPTY_BUSINESS = {
   name: '',
@@ -340,7 +341,7 @@ export default function SellerOnboardingPage() {
                   </span>
                 )}
                 <span className="onboard-business__name">{b.name || 'Unnamed business'}</span>
-                <span className="onboard-business__go">View store →</span>
+                <span className="onboard-business__go">View store <Icon name="arrowRight" size={14} /></span>
               </Link>
             ))}
           </div>
@@ -373,7 +374,7 @@ export default function SellerOnboardingPage() {
             {logoUrl ? (
               <img loading="lazy" decoding="async" src={logoUrl} alt="Business logo preview" className="onboard-logo__preview" />
             ) : (
-              <span className="onboard-logo__placeholder">{businessForm.name?.[0] || '🏪'}</span>
+              <span className="onboard-logo__placeholder">{businessForm.name?.[0] || <Icon name="store" size={30} />}</span>
             )}
             <label className="btn btn--ghost btn--sm">
               {uploading === 'logo' ? 'Uploading…' : 'Upload logo'}
@@ -434,7 +435,7 @@ export default function SellerOnboardingPage() {
             onClick={fillLocationFromBrowser}
             disabled={detectingLoc}
           >
-            {detectingLoc ? 'Detecting…' : '📍 Use my location'}
+            {detectingLoc ? 'Detecting…' : <><Icon name="location" size={15} /> Use my location</>}
           </button>
         </div>
         <p className="text-muted" style={{ fontSize: 13, marginTop: -10 }}>
@@ -525,7 +526,7 @@ export default function SellerOnboardingPage() {
                 {productImageUrl ? (
                   <img loading="lazy" decoding="async" src={productImageUrl} alt="Product preview" className="onboard-logo__preview" />
                 ) : (
-                  <span className="onboard-logo__placeholder">📦</span>
+                  <span className="onboard-logo__placeholder"><Icon name="package" size={30} /></span>
                 )}
                 <label className="btn btn--ghost btn--sm">
                   {uploading === 'product' ? 'Uploading…' : 'Upload photo'}
@@ -591,7 +592,7 @@ export default function SellerOnboardingPage() {
                 {serviceImageUrl ? (
                   <img loading="lazy" decoding="async" src={serviceImageUrl} alt="Service preview" className="onboard-logo__preview" />
                 ) : (
-                  <span className="onboard-logo__placeholder">🛠️</span>
+                  <span className="onboard-logo__placeholder"><Icon name="wrench" size={30} /></span>
                 )}
                 <label className="btn btn--ghost btn--sm">
                   {uploading === 'service' ? 'Uploading…' : 'Upload photo'}

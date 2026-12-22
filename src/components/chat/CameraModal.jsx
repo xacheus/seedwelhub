@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Spinner from '../Spinner';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // In-app camera capture. Uses getUserMedia for a live viewfinder when the
@@ -78,9 +79,9 @@ export default function CameraModal({ open, onClose, onCapture }) {
     <div className="camera-modal" role="dialog" aria-modal="true" aria-label="Camera">
       <div className="camera-modal__card">
         <div className="camera-modal__head">
-          <h3>📷 Camera</h3>
+          <h3><Icon name="camera" size={17} /> Camera</h3>
           <button type="button" className="camera-modal__close" onClick={onClose} aria-label="Close camera">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
         <div className="camera-modal__stage">
@@ -90,7 +91,7 @@ export default function CameraModal({ open, onClose, onCapture }) {
           )}
           {status === 'error' && (
             <div className="camera-modal__overlay camera-modal__overlay--error">
-              <span aria-hidden="true">📷</span>
+              <span aria-hidden="true"><Icon name="camera" size={34} strokeWidth={1.5} /></span>
               <p>{error}</p>
             </div>
           )}

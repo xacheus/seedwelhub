@@ -801,9 +801,11 @@ a.card:hover {
 }
 
 .header-icon-btn__badge {
+  /* Anchored from the left so a wider "9+" grows away from the bell icon. */
   position: absolute;
-  top: 4px;
-  right: 2px;
+  top: 2px;
+  left: 22px;
+  white-space: nowrap;
   background: var(--danger);
   color: #fff;
   font-size: 10.5px;
@@ -1162,7 +1164,6 @@ a.card:hover {
   background: var(--green);
   border: none;
   color: #fff;
-  height: 100%;
   padding: 0 18px;
   align-self: stretch;
   display: flex;
@@ -4212,12 +4213,11 @@ a.card:hover {
   padding-left: 20px;
   position: relative;
 }
-.service-info-card__points li::before {
-  content: '✓';
+.service-info-card__points li > .icon {
   position: absolute;
   left: 0;
+  top: 0.3em;
   color: var(--green);
-  font-weight: 700;
 }
 .service-info-card__link {
   margin-top: auto;
@@ -5266,6 +5266,38 @@ a.chat-card--own:hover { background: rgba(255, 255, 255, 0.3); }
 /* Icons — inline SVG (see src/components/Icon.jsx) */
 .icon { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }
 
+/* Icon-only controls and icon slots: centre the SVG exactly. */
+.menu-link__icon,
+.drawer__close,
+.chat-aside__close,
+.chat-aside__mini,
+.attach-preview__close,
+.camera-modal__close,
+.forward-dialog__close,
+.report-dialog__close,
+.chat-share-picker__close,
+.loc-modal__close,
+.lightbox__close,
+.group-info__camera,
+.call-overlay__btn,
+.emoji-picker__tab,
+.notif-row__action,
+.toast__close,
+.toast__icon,
+.search-bar__icon,
+.buy-box__qty button { display: inline-flex; align-items: center; justify-content: center; }
+
+/* Feature icons take the brand green where colour emoji used to sit. */
+.account-tile__icon,
+.about-value__icon,
+.service-info-card__icon,
+.overview-action__icon,
+.channel-card__icon,
+.sell-cta__icon,
+.notif-item__icon,
+.notif-pop__icon { color: var(--green-dark); }
+.error-boundary__icon { color: var(--warning); }
+
 /* Skeletons — stable-layout loading placeholders */
 .skeleton {
   display: block;
@@ -5566,6 +5598,9 @@ a.chat-card--own:hover { background: rgba(255, 255, 255, 0.3); }
 }
 .chat-attach-menu__item:hover,
 .chat-attach-menu__label:hover { background: var(--bg); }
+/* File-picker items nest a <label> in the button: let it cover the button's own
+   padding so their icons line up with the other items. */
+.chat-attach-menu__item > .chat-attach-menu__label { margin: -9px -10px; width: calc(100% + 20px); }
 
 /* @mention suggester */
 .chat-mentions {
@@ -5864,7 +5899,7 @@ a.chat-card--own:hover { background: rgba(255, 255, 255, 0.3); }
 }
 .chat-aside__result:hover { border-color: var(--green); }
 .chat-aside__result strong { font-size: 13px; color: var(--navy); }
-.chat-aside__result span {
+.chat-aside__result > span {
   font-size: 13px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -6680,6 +6715,7 @@ a.chat-card--own:hover { background: rgba(255, 255, 255, 0.3); }
 .loc-bar__icon {
   font-size: 17px;
   line-height: 1;
+  color: var(--green-dark); /* the bar is a white card, even inside the dark hero */
 }
 .loc-bar__text {
   margin: 0;
@@ -7901,8 +7937,6 @@ button, .btn { overflow-wrap: anywhere; }
 .profile-listing-card__body span { color: var(--text-muted); font-size: 12px; text-transform: capitalize; }
 .profile-review-row { padding: 14px 0; border-bottom: 1px solid var(--border); }
 .profile-review-row:last-child { border: 0; }
-.profile-review-row__rating { color: #d79625; letter-spacing: 2px; }
-.profile-review-row__rating span { color: #cad1ce; }
 .profile-review-row p { margin: 7px 0 5px; line-height: 1.6; white-space: pre-wrap; }
 .profile-empty-business { display: grid; justify-items: start; gap: 12px; padding: 10px 0; }
 .profile-empty-business p { margin: 0; color: var(--text-muted); }
@@ -7919,7 +7953,7 @@ button, .btn { overflow-wrap: anywhere; }
 .profile-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .profile-edit-grid__wide { grid-column: 1 / -1; }
 .access-denied { max-width: 560px; margin: 8vh auto; padding: 34px; text-align: center; }
-.access-denied__icon { display: inline-grid; width: 56px; height: 56px; margin-bottom: 16px; place-items: center; border-radius: 50%; color: #9c3730; background: #fff1ef; font-size: 30px; }
+.access-denied__icon { display: inline-grid; width: 56px; height: 56px; margin-bottom: 16px; place-items: center; border-radius: 50%; color: #9c3730; background: #fff1ef; }
 .access-denied .eyebrow { color: #9c3730; font-size: 11px; font-weight: 750; letter-spacing: .13em; }
 .access-denied .panel__title { margin: 8px 0; }
 .access-denied .text-muted { margin: 0 auto 20px; max-width: 430px; line-height: 1.6; }

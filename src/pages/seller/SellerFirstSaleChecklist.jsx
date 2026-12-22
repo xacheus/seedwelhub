@@ -6,11 +6,12 @@ import { serverTimestamp } from '../../firebase/firestore';
 import useAsync from '../../hooks/useAsync';
 import { getSellerPaymentMethods } from '../../services/sellerPaymentService';
 import { updateBusiness } from '../../services/businessService';
+import Icon from '../../components/Icon';
 
 function ChecklistStep({ complete, title, detail, action }) {
   return (
     <li className={`first-sale-step ${complete ? 'is-complete' : ''}`}>
-      <span className="first-sale-step__check" aria-hidden="true">{complete ? '✓' : '○'}</span>
+      <span className="first-sale-step__check" aria-hidden="true"><Icon name={complete ? 'check' : 'circle'} size={complete ? 14 : 9} strokeWidth={3} /></span>
       <div className="first-sale-step__copy">
         <strong>{title}</strong>
         {detail && <small>{detail}</small>}

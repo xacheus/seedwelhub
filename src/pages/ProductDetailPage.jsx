@@ -23,6 +23,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useCart } from '../contexts/CartContext';
 import { formatCurrency } from '../utils/format';
+import Icon from '../components/Icon';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -168,7 +169,7 @@ export default function ProductDetailPage() {
   return (
     <div className="container page">
       <div className="mt-8 mb-16">
-        <Link to="/marketplace" className="section__link">← Back to Marketplace</Link>
+        <Link to="/marketplace" className="section__link"><Icon name="arrowLeft" size={15} /> Back to Marketplace</Link>
       </div>
 
       <div className="detail-layout">
@@ -183,7 +184,7 @@ export default function ProductDetailPage() {
                 aria-label="Open full-screen image viewer"
               >
                 <Image src={currentImage} alt={product.name} preset="detail" priority />
-                <span className="gallery__zoom-hint" aria-hidden="true">🔍 Tap to enlarge</span>
+                <span className="gallery__zoom-hint" aria-hidden="true"><Icon name="zoomIn" size={14} /> Tap to enlarge</span>
               </button>
               {images.length > 1 && (
                 <div className="gallery__thumbs">
@@ -255,7 +256,7 @@ export default function ProductDetailPage() {
           <div className="panel">
             <h1 className="detail-heading__title">{product.name || 'Unnamed product'}</h1>
             {product.category && <Badge tone="info">{product.category}</Badge>}
-            {product.location && <p className="text-muted mt-8">📍 {product.location}</p>}
+            {product.location && <p className="text-muted mt-8"><Icon name="location" size={14} /> {product.location}</p>}
             <div className="mt-8">
               <ShareTools
                 url={`/share/product/${product.id}`}
@@ -273,7 +274,7 @@ export default function ProductDetailPage() {
               {onDeal && (
                 <div className="promo-strip">
                   <div>
-                    <div className="promo-strip__title">🔥 {product.promotion.title}</div>
+                    <div className="promo-strip__title"><Icon name="flame" size={15} /> {product.promotion.title}</div>
                     <div className="promo-strip__note">
                       Promotional price — applied automatically at checkout.
                     </div>
@@ -283,7 +284,7 @@ export default function ProductDetailPage() {
               )}
 
               <div className="buy-box__qty">
-                <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease quantity">−</button>
+                <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease quantity"><Icon name="minus" size={14} strokeWidth={2.4} /></button>
                 <input
                   type="number"
                   min="1"
@@ -292,7 +293,7 @@ export default function ProductDetailPage() {
                   onChange={(event) => setQty(Math.min(Number.isFinite(stock) ? Math.max(1, stock) : Infinity, Math.max(1, Number(event.target.value) || 1)))}
                   aria-label="Quantity"
                 />
-                <button type="button" onClick={() => setQty((q) => Number.isFinite(stock) ? Math.min(Math.max(1, stock), q + 1) : q + 1)} aria-label="Increase quantity" disabled={!available || (Number.isFinite(stock) && qty >= stock)}>+</button>
+                <button type="button" onClick={() => setQty((q) => Number.isFinite(stock) ? Math.min(Math.max(1, stock), q + 1) : q + 1)} aria-label="Increase quantity" disabled={!available || (Number.isFinite(stock) && qty >= stock)}><Icon name="plus" size={14} strokeWidth={2.4} /></button>
               </div>
 
               {available ? (
@@ -336,7 +337,7 @@ export default function ProductDetailPage() {
                   to={`/quotations/request?productId=${product.id}`}
                   className="btn btn--secondary btn--block"
                 >
-                  📝 Request Quotation
+                  <Icon name="clipboard" size={16} /> Request Quotation
                 </Link>
               </div>
 
@@ -348,7 +349,7 @@ export default function ProductDetailPage() {
                     loading={startingConversation}
                     onClick={handleMessageSeller}
                   >
-                    💬 Message seller
+                    <Icon name="chat" size={16} /> Message seller
                   </Button>
                 </div>
               )}

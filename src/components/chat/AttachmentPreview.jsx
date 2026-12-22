@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBytes } from '../../utils/chat';
 import Spinner from '../Spinner';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Attachment preview before sending — the "check before you share" step:
@@ -92,7 +93,7 @@ export default function AttachmentPreview({ attachment, uploading, onCancel, onS
             {kind === 'location' && 'Share location'}
           </h3>
           <button type="button" className="attach-preview__close" onClick={onCancel} aria-label="Cancel attachment">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
 
@@ -105,7 +106,7 @@ export default function AttachmentPreview({ attachment, uploading, onCancel, onS
           )}
           {kind === 'file' && (
             <div className="attach-preview__file">
-              <span aria-hidden="true">📄</span>
+              <span aria-hidden="true"><Icon name="file" size={40} strokeWidth={1.5} /></span>
               <strong>{attachment.file?.name}</strong>
               <small>{formatBytes(attachment.file?.size)}</small>
             </div>
@@ -116,7 +117,7 @@ export default function AttachmentPreview({ attachment, uploading, onCancel, onS
               {locationError && <p className="attach-preview__error">{locationError}</p>}
               {coords && !locating && (
                 <>
-                  <span className="attach-preview__location-pin" aria-hidden="true">📍</span>
+                  <span className="attach-preview__location-pin" aria-hidden="true"><Icon name="location" size={40} strokeWidth={1.5} /></span>
                   <strong>
                     {Number(coords.lat).toFixed(5)}, {Number(coords.lng).toFixed(5)}
                   </strong>

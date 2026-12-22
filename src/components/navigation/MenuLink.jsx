@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { useNotifications } from '../../contexts/NotificationContext';
+import Icon from '../Icon';
 
 // A single row inside a drawer menu. Supports an optional live badge (used by
 // the Notifications entry) and matches query-string routes like
@@ -25,7 +26,7 @@ export default function MenuLink({ item, onNavigate }) {
         return `menu-link ${active ? 'is-active' : ''}`;
       }}
     >
-      <span className="menu-link__icon" aria-hidden="true">{item.icon}</span>
+      <span className="menu-link__icon" aria-hidden="true"><Icon name={item.icon} size={19} /></span>
       <span className="menu-link__label">{item.label}</span>
       {badgeValue > 0 && (
         <span className="menu-link__badge">{badgeValue > 99 ? '99+' : badgeValue}</span>

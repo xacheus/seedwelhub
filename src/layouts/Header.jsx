@@ -9,6 +9,7 @@ import AccountMenuDrawer from '../components/navigation/AccountMenuDrawer';
 import NotificationBell from '../components/navigation/NotificationBell';
 import { APP_NAME } from '../utils/constants';
 import { useCart } from '../contexts/CartContext';
+import Icon from '../components/Icon';
 
 // ---------------------------------------------------------------------------
 // The application header, identical on every screen:
@@ -61,7 +62,7 @@ export default function Header() {
 
           <div className="site-header__actions">
             <Link to="/cart" className="header-cart-btn" aria-label={`Shopping cart, ${count} item${count === 1 ? '' : 's'}`}>
-              <span aria-hidden="true">🛒</span>
+              <span aria-hidden="true"><Icon name="cart" size={21} /></span>
               <span className="header-cart-btn__label">Cart</span>
               {count > 0 && <span className="header-cart-btn__count">{count > 99 ? '99+' : count}</span>}
             </Link>

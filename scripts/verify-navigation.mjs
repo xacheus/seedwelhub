@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 const { MAIN_MENU, visibleItems, accountMenuFor } = await import('../src/navigation/menus.js');
-const { notificationRoute, notificationIcon } = await import('../src/navigation/notificationRoutes.js');
+const { notificationRoute, notificationIcon, notificationTitle } = await import('../src/navigation/notificationRoutes.js');
 const { NOTIFICATION_TYPES } = await import('../src/utils/constants.js');
 
 let passed = 0;
@@ -122,9 +122,19 @@ check('unknown notification returns null', () => {
   assert.equal(notificationRoute({ type: 'nope', related: {} }), null);
 });
 check('icons resolve per type', () => {
-  assert.equal(notificationIcon({ type: NOTIFICATION_TYPES.PAYMENTS }), '💳');
-  assert.equal(notificationIcon({ type: NOTIFICATION_TYPES.RECEIPTS }), '🧾');
-  assert.equal(notificationIcon({}), '🔔');
+  assert.equal(notificationIcon({ type: NOTIFICATION_TYPES.PAYMENTS }), 'creditCard');
+  assert.equal(notificationIcon({ type: NOTIFICATION_TYPES.RECEIPTS }), 'receipt');
+  assert.equal(notificationIcon({}), 'bell');
+});
+check('legacy title emoji are dropped, but never from a name', () => {
+  assert.equal(
+    notificationTitle({ type: NOTIFICATION_TYPES.ORDERS, title: 'Order dispatched 🚚' }),
+    'Order dispatched'
+  );
+  assert.equal(
+    notificationTitle({ type: NOTIFICATION_TYPES.MESSAGES, title: 'New message in Traders 🛒' }),
+    'New message in Traders 🛒'
+  );
 });
 
 console.log(`\n${passed} assertions passed.`);

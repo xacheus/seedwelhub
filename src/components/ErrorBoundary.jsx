@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { WATERMARK_LOGO } from '../assets';
+import Icon from './Icon';
 
 // Global React Error Boundary. Catches unexpected crashes so users never see a
 // blank screen or an internal stack trace.
@@ -70,7 +71,7 @@ export default class ErrorBoundary extends Component {
       return (
         <div className="error-boundary">
           <img loading="lazy" decoding="async" src={WATERMARK_LOGO} alt="Seedwel Hub" style={{ height: 56, marginBottom: 16 }} />
-          <div className="error-boundary__icon" aria-hidden="true">⚠️</div>
+          <div className="error-boundary__icon" aria-hidden="true"><Icon name="alert" size={56} strokeWidth={1.6} /></div>
           <h1 className="error-boundary__title">{stale ? 'This page needs a refresh' : 'Something went wrong'}</h1>
           <p className="error-boundary__msg">
             {stale

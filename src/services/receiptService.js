@@ -117,7 +117,7 @@ export async function generateReceiptForOrder(order, {
     if (order.buyerId) {
       await createNotification({
         recipientId: order.buyerId,
-        title: 'Payment confirmed ✅',
+        title: 'Payment confirmed',
         message: `Your receipt ${receipt.receiptNumber} for order ${order.orderNumber} (${formatCurrency(paidAmount, order.currency)}) is ready to download.`,
         type: NOTIFICATION_TYPES.RECEIPTS,
         related,
@@ -128,7 +128,7 @@ export async function generateReceiptForOrder(order, {
     if (sellerId && sellerId !== order.buyerId) {
       await createNotification({
         recipientId: sellerId,
-        title: 'Payment received 💰',
+        title: 'Payment received',
         message: `Payment of ${formatCurrency(paidAmount, order.currency)} confirmed for order ${order.orderNumber}. Receipt ${receipt.receiptNumber} was issued.`,
         type: NOTIFICATION_TYPES.PAYMENTS,
         related,

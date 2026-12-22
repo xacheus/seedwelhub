@@ -5,6 +5,7 @@ import useDocument from '../hooks/useDocument';
 import { getOrder } from '../services/orderService';
 import { ORDER_STATUS_FLOW } from '../utils/constants';
 import { formatCurrency, formatDate } from '../utils/format';
+import Icon from '../components/Icon';
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
@@ -26,7 +27,7 @@ export default function OrderTrackingPage() {
   return (
     <div className="container page">
       <div className="mt-8 mb-16">
-        <Link to={`/order/${order.id}`} className="section__link">← Back to Order</Link>
+        <Link to={`/order/${order.id}`} className="section__link"><Icon name="arrowLeft" size={15} /> Back to Order</Link>
       </div>
 
       <div className="page__header">

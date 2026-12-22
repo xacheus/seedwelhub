@@ -1,6 +1,7 @@
 import useAsync from '../../hooks/useAsync';
 import { getAcceptedMethodSummary } from '../../services/sellerPaymentService';
 import { sellerPaymentMethodType } from '../../utils/constants';
+import Icon from '../Icon';
 
 // ---------------------------------------------------------------------------
 // Checkout-time preview of how a seller accepts payment.
@@ -29,7 +30,7 @@ export default function AcceptedMethods({ businessId, methods: suppliedMethods }
           const type = sellerPaymentMethodType(method.type);
           return (
             <li key={method.id} className="accepted-methods__item">
-              <span aria-hidden="true">{type?.icon || '💳'}</span>
+              <span aria-hidden="true"><Icon name={type?.icon || 'creditCard'} size={15} /></span>
               {method.label || type?.label || 'Payment method'}
             </li>
           );

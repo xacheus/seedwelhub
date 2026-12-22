@@ -26,6 +26,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getMarketplaceStats } from '../services/marketplaceStatsService';
 import { friendlyError } from '../utils/firebaseErrors';
 import { cloudinaryUrl, cloudinarySrcSet } from '../utils/media';
+import Icon from '../components/Icon';
 
 function homepageCtaFor({ user, isSeller, isVerifiedSeller, isLoading }) {
   if (isLoading) {
@@ -255,28 +256,28 @@ export default function HomePage() {
 
           <div className="hero__features">
             <div className="hero__feature">
-              <span className="hero__feature-icon" aria-hidden="true">✓</span>
+              <span className="hero__feature-icon" aria-hidden="true"><Icon name="check" size={14} strokeWidth={3} /></span>
               <span className="hero__feature-text">
                 <span className="hero__feature-title">Trusted</span>
                 <span className="hero__feature-desc">Secure &amp; reliable platform</span>
               </span>
             </div>
             <div className="hero__feature">
-              <span className="hero__feature-icon" aria-hidden="true">✓</span>
+              <span className="hero__feature-icon" aria-hidden="true"><Icon name="check" size={14} strokeWidth={3} /></span>
               <span className="hero__feature-text">
                 <span className="hero__feature-title">Connected</span>
                 <span className="hero__feature-desc">Buyers, sellers &amp; service providers</span>
               </span>
             </div>
             <div className="hero__feature">
-              <span className="hero__feature-icon" aria-hidden="true">✓</span>
+              <span className="hero__feature-icon" aria-hidden="true"><Icon name="check" size={14} strokeWidth={3} /></span>
               <span className="hero__feature-text">
                 <span className="hero__feature-title">Grow</span>
                 <span className="hero__feature-desc">Expand your business</span>
               </span>
             </div>
             <div className="hero__feature">
-              <span className="hero__feature-icon" aria-hidden="true">✓</span>
+              <span className="hero__feature-icon" aria-hidden="true"><Icon name="check" size={14} strokeWidth={3} /></span>
               <span className="hero__feature-text">
                 <span className="hero__feature-title">Support</span>
                 <span className="hero__feature-desc">We're here to help you succeed</span>
@@ -318,7 +319,7 @@ export default function HomePage() {
         <section className="section home-desktop-categories">
           <div className="section__header">
             <h2 className="section__title">Browse by category</h2>
-            <Link to="/marketplace" className="section__link">View Marketplace →</Link>
+            <Link to="/marketplace" className="section__link">View Marketplace <Icon name="arrowRight" size={15} /></Link>
           </div>
           <div className="chip-row">
             {BUSINESS_CATEGORIES.map((cat) => (
@@ -333,7 +334,7 @@ export default function HomePage() {
              Each row renders only when it actually has products, so the page
              never shows an empty heading. ---------------------------------- */}
         <DealSection
-          icon="🔥"
+          icon="flame"
           title="Best Deals"
           subtitle="The biggest savings on Seedwel Hub right now"
           products={sections.best}
@@ -342,7 +343,7 @@ export default function HomePage() {
         />
 
         <DealSection
-          icon="⚡"
+          icon="zap"
           title="Flash Deals"
           subtitle="Ending within 24 hours — grab them before the timer runs out"
           products={sections.flash}
@@ -351,7 +352,7 @@ export default function HomePage() {
         />
 
         <DealSection
-          icon="🏷️"
+          icon="tag"
           title="Discounts from 10% Off"
           subtitle="Every product with at least 10% off its usual price"
           products={sections.tenPlus}
@@ -365,12 +366,12 @@ export default function HomePage() {
             <div className="deal-section__header">
               <div>
                 <h2 className="deal-section__title">
-                  <span className="deal-section__title-icon" aria-hidden="true">📢</span>
+                  <span className="deal-section__title-icon" aria-hidden="true"><Icon name="megaphone" size={22} /></span>
                   Seller Promotions
                 </h2>
                 <p className="deal-section__sub">Live campaigns from Seedwel Hub sellers</p>
               </div>
-              <Link to="/deals" className="section__link">See all →</Link>
+              <Link to="/deals" className="section__link">See all <Icon name="arrowRight" size={15} /></Link>
             </div>
             <div className="grid grid--cards">
               {livePromotions.slice(0, 6).map((promo) => (
@@ -405,7 +406,7 @@ export default function HomePage() {
         )}
 
         <DealSection
-          icon="📍"
+          icon="location"
           title={locationLabel ? `Deals Near You — ${locationLabel}` : 'Deals Near You'}
           subtitle="Products listed close to your chosen location"
           products={sections.near}
@@ -419,12 +420,12 @@ export default function HomePage() {
           <div className="deal-section__header">
             <div>
               <h2 className="deal-section__title">
-                <span className="deal-section__title-icon" aria-hidden="true">🆕</span>
+                <span className="deal-section__title-icon" aria-hidden="true"><Icon name="sparkles" size={22} /></span>
                 New Arrivals
               </h2>
               <p className="deal-section__sub">The latest products listed on Seedwel Hub</p>
             </div>
-            <Link to="/marketplace" className="section__link">See all →</Link>
+            <Link to="/marketplace" className="section__link">See all <Icon name="arrowRight" size={15} /></Link>
           </div>
           {products.loading && <Spinner size="sm" />}
           {products.error && <ErrorState message={products.error} onRetry={products.retry} />}
@@ -444,7 +445,7 @@ export default function HomePage() {
         <section className="section">
           <div className="section__header">
             <h2 className="section__title">Featured businesses</h2>
-            <Link to="/businesses" className="section__link">See all →</Link>
+            <Link to="/businesses" className="section__link">See all <Icon name="arrowRight" size={15} /></Link>
           </div>
           {featuredBusinesses.loading && <Spinner size="sm" />}
           {featuredBusinesses.error && <ErrorState message={featuredBusinesses.error} onRetry={featuredBusinesses.retry} />}
@@ -464,7 +465,7 @@ export default function HomePage() {
         <section className="section home-secondary-section">
           <div className="section__header">
             <h2 className="section__title">Popular services</h2>
-            <Link to="/services" className="section__link">See all →</Link>
+            <Link to="/services" className="section__link">See all <Icon name="arrowRight" size={15} /></Link>
           </div>
           {services.loading && <Spinner size="sm" />}
           {services.error && <ErrorState message={services.error} onRetry={services.retry} />}

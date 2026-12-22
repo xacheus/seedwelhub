@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../contexts/NotificationContext';
-import { notificationIcon, notificationRoute } from '../../navigation/notificationRoutes';
+import { notificationIcon, notificationRoute, notificationTitle } from '../../navigation/notificationRoutes';
 import { relativeTime } from '../../utils/format';
+import Icon from '../Icon';
+import PreviewText from '../chat/PreviewText';
 
 // Header notification bell with a compact preview panel. Clicking an entry
 // marks it read and navigates straight to the item it refers to.
@@ -90,7 +92,7 @@ export default function NotificationBell() {
         aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={open}
       >
-        <span aria-hidden="true">🔔</span>
+        <span aria-hidden="true"><Icon name="bell" size={22} /></span>
         {unreadCount > 0 && (
           <span className="header-icon-btn__badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
         )}
@@ -129,11 +131,11 @@ export default function NotificationBell() {
                     onClick={() => handleOpenItem(notification)}
                   >
                     <span className="notif-pop__icon" aria-hidden="true">
-                      {notificationIcon(notification)}
+                      <Icon name={notificationIcon(notification)} size={18} />
                     </span>
                     <span className="notif-pop__body">
-                      <span className="notif-pop__title">{notification.title}</span>
-                      <span className="notif-pop__msg">{notification.message}</span>
+                      <span className="notif-pop__title">{notificationTitle(notification)}</span>
+                      <span className="notif-pop__msg"><PreviewText text={notification.message} size={13} /></span>
                       <span className="notif-pop__time">{relativeTime(notification.createdAt)}</span>
                     </span>
                     {!notification.read && <span className="notif-dot" />}

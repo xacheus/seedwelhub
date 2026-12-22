@@ -15,6 +15,7 @@ import { applyPromotion, promotionForProduct } from '../utils/promotions';
 import { groupCartItems, getFulfillmentOptions } from '../utils/cart';
 import { currencyCode, PAYMENT_METHODS } from '../utils/constants';
 import { formatCurrency } from '../utils/format';
+import Icon from '../components/Icon';
 
 export default function CartPage() {
   const { user, profile } = useAuth();
@@ -273,7 +274,7 @@ export default function CartPage() {
 
       {completedOrders.length > 0 && (
         <div className="panel cart-success" role="status">
-          <h2 className="panel__title">{checkoutError ? 'Some orders were placed' : 'Your orders are in'} 🎉</h2>
+          <h2 className="panel__title">{checkoutError ? 'Some orders were placed' : 'Your orders are in'} <Icon name="party" size={20} /></h2>
           <p className="text-muted">
             {checkoutError ? `${checkoutError} The remaining items stay in your cart.` : 'Each seller has their own order and payment instructions. You can track every order from My Orders.'}
           </p>
@@ -281,7 +282,7 @@ export default function CartPage() {
             {completedOrders.map((order) => (
               <Link key={order.id} to={`/order/${order.id}`} className="cart-success__order">
                 <span><strong>{order.sellerName}</strong><small>{order.orderNumber}</small></span>
-                <span>{formatCurrency(order.total, order.currency)} →</span>
+                <span>{formatCurrency(order.total, order.currency)} <Icon name="arrowRight" size={14} /></span>
               </Link>
             ))}
           </div>
@@ -344,7 +345,7 @@ export default function CartPage() {
                         <span className="cart-seller-group__eyebrow">Separate order {groupIndex + 1}</span>
                         <h2 className="panel__title">{sellerName}</h2>
                         {(business?.city || business?.location) && (
-                          <p className="text-muted">📍 {business.city || business.location}</p>
+                          <p className="text-muted"><Icon name="location" size={14} /> {business.city || business.location}</p>
                         )}
                       </div>
                       <span className="cart-seller-group__currency">{group.currency}</span>
@@ -354,21 +355,21 @@ export default function CartPage() {
                       {group.items.map((item) => (
                         <article key={item.productId} className="cart-line">
                           <Link to={`/product/${item.productId}`} className="cart-line__image" aria-label={`View ${item.name}`}>
-                            {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span aria-hidden="true">📦</span>}
+                            {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span aria-hidden="true"><Icon name="package" size={28} /></span>}
                           </Link>
                           <div className="cart-line__content">
                             <Link to={`/product/${item.productId}`} className="cart-line__name">{item.name}</Link>
                             <span className="cart-line__price">{formatCurrency(item.price, item.currency)}{item.unit ? ` / ${item.unit}` : ''}</span>
                             <div className="cart-line__controls">
                               <div className="cart-quantity" aria-label={`Quantity of ${item.name}`}>
-                                <button type="button" onClick={() => setQuantity(item.productId, item.quantity - 1)} aria-label={`Remove one ${item.name}`}>−</button>
+                                <button type="button" onClick={() => setQuantity(item.productId, item.quantity - 1)} aria-label={`Remove one ${item.name}`}><Icon name="minus" size={14} strokeWidth={2.4} /></button>
                                 <span>{item.quantity}</span>
                                 <button
                                   type="button"
                                   onClick={() => setQuantity(item.productId, item.quantity + 1)}
                                   disabled={item.stock != null && item.quantity >= item.stock}
                                   aria-label={`Add one ${item.name}`}
-                                >+</button>
+                                ><Icon name="plus" size={14} strokeWidth={2.4} /></button>
                               </div>
                               <button type="button" className="cart-line__remove" onClick={() => removeItem(item.productId)}>Remove</button>
                             </div>

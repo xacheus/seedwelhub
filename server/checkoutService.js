@@ -221,14 +221,14 @@ export async function notifyOrderPlaced(adminDb, order, { sendNotification }) {
   };
   await sendNotification({
     recipientId: order.ownerId,
-    title: 'New order 🛒',
+    title: 'New order',
     message: `${order.buyerName || 'A buyer'} placed an order for ${itemLabel} (${quantity} item${quantity === 1 ? '' : 's'}).`,
     type: 'orders',
     related,
   }).catch(() => {});
   await sendNotification({
     recipientId: order.buyerId,
-    title: 'Order placed ✅',
+    title: 'Order placed',
     message: `Your order ${order.orderNumber} was placed for ${quantity} item${quantity === 1 ? '' : 's'}. Follow the payment steps on the order page.`,
     type: 'orders',
     related,

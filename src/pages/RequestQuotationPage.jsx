@@ -10,6 +10,7 @@ import { requestQuotation } from '../services/quotationService';
 import { getProduct } from '../services/productService';
 import { getService } from '../services/serviceService';
 import { getBusiness } from '../services/businessService';
+import Icon from '../components/Icon';
 
 // ---------------------------------------------------------------------------
 // Buyer-facing "Request Quotation" form.
@@ -127,7 +128,7 @@ export default function RequestQuotationPage() {
   return (
     <div className="container page page--narrow">
       <div className="mt-8 mb-16">
-        <Link to={backTo} className="section__link">← Back</Link>
+        <Link to={backTo} className="section__link"><Icon name="arrowLeft" size={15} /> Back</Link>
       </div>
 
       <div className="page__header">

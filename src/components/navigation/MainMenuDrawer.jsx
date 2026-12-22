@@ -8,6 +8,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { logout } from '../../firebase/auth';
 import { MAIN_MENU, visibleItems } from '../../navigation/menus';
 import { APP_NAME } from '../../utils/constants';
+import Icon from '../Icon';
 
 // The main application menu, opened by the ☰ icon in the header.
 // Account and Settings live in the final, visually separated group at the
@@ -49,7 +50,7 @@ export default function MainMenuDrawer({ open, onClose }) {
 
   const footer = user ? (
     <button type="button" className="menu-link menu-link--danger" onClick={handleSignOut}>
-      <span className="menu-link__icon" aria-hidden="true">🚪</span>
+      <span className="menu-link__icon" aria-hidden="true"><Icon name="logout" size={19} /></span>
       <span className="menu-link__label">Sign Out</span>
     </button>
   ) : (

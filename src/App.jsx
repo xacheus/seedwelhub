@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
 import Spinner from './components/Spinner';
+import Icon from './components/Icon';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useAuth } from './contexts/AuthContext';
 import { APP_ORIGIN } from './utils/constants';
@@ -123,7 +124,7 @@ function RequireAdmin({ children }) {
     return (
       <div className="container page">
         <section className="access-denied panel" role="alert">
-          <span className="access-denied__icon" aria-hidden="true">⊘</span>
+          <span className="access-denied__icon" aria-hidden="true"><Icon name="ban" size={28} /></span>
           <p className="eyebrow">RESTRICTED AREA</p>
           <h1 className="panel__title">Access denied</h1>
           <p className="text-muted">Your account is not authorised to access the administrator dashboard. If you believe this is an error, contact Seedwel support.</p>

@@ -34,6 +34,7 @@ import {
 } from '../utils/constants';
 import { formatCurrency, formatDate } from '../utils/format';
 import OrderHelpPanel from '../components/orders/OrderHelpPanel';
+import Icon from '../components/Icon';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
@@ -103,7 +104,7 @@ export default function OrderDetailPage() {
   return (
     <div className="container page">
       <div className="mt-8 mb-16">
-        <Link to="/orders" className="section__link">← Back to Orders</Link>
+        <Link to="/orders" className="section__link"><Icon name="arrowLeft" size={15} /> Back to Orders</Link>
       </div>
 
       <div className="page__header">
@@ -119,7 +120,7 @@ export default function OrderDetailPage() {
       {paid && orderReceipt && (
         <div className="paid-banner">
           <div>
-            <p className="paid-banner__title">✅ Payment confirmed</p>
+            <p className="paid-banner__title"><Icon name="circleCheck" size={19} /> Payment confirmed</p>
             <p className="paid-banner__text">
               Your receipt {orderReceipt.receiptNumber} is ready.
             </p>
@@ -142,7 +143,7 @@ export default function OrderDetailPage() {
       {isBuyer && pendingProof && (
         <div className="panel panel--muted">
           <p>
-            ⏳ Your payment proof (reference <strong>{pendingProof.transactionReference}</strong>)
+            <Icon name="hourglass" size={15} /> Your payment proof (reference <strong>{pendingProof.transactionReference}</strong>)
             is awaiting confirmation from the seller.
           </p>
         </div>
@@ -184,7 +185,7 @@ export default function OrderDetailPage() {
           {order.issue && (
             <div className="panel panel--muted">
               <p>
-                ⚠️ <strong>Problem reported:</strong>{' '}
+                <Icon name="alert" size={15} /> <strong>Problem reported:</strong>{' '}
                 {(ORDER_ISSUES.find((i) => i.id === order.issue) || {}).label || order.issue}.
                 {order.issueNote ? ` ${order.issueNote}` : ''}
               </p>
@@ -291,7 +292,7 @@ export default function OrderDetailPage() {
                       }
                     }}
                   >
-                    🚚 Mark as dispatched
+                    <Icon name="truck" size={17} /> Mark as dispatched
                   </Button>
                   {order.status === ORDER_STATUS.DELIVERED && (
                     <Button
@@ -341,7 +342,7 @@ export default function OrderDetailPage() {
                     }
                   }}
                 >
-                  ✅ Confirm delivery received
+                  <Icon name="circleCheck" size={17} /> Confirm delivery received
                 </Button>
                 <Button
                   variant="outline"
@@ -402,7 +403,7 @@ export default function OrderDetailPage() {
 
           {isBuyer && order.status === ORDER_STATUS.DELIVERED && (
             <div className="panel">
-              <h2 className="panel__title">Order delivered 🎉</h2>
+              <h2 className="panel__title">Order delivered <Icon name="party" size={20} /></h2>
               <p className="text-muted mb-16">
                 Everything arrived? Close the order so both sides know it is finished.
               </p>

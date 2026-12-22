@@ -16,6 +16,7 @@ import {
   saveDeviceToken,
   deleteDeviceTokensForUser,
 } from '../services/deviceTokenService';
+import Icon from '../components/Icon';
 
 // Notification categories the user can individually switch off. Everything
 // defaults to ON so existing users keep receiving what they receive today.
@@ -141,7 +142,7 @@ export default function SettingsPage() {
       // so the account owner sees the reset request in their activity feed.
       createNotification({
         recipientId: user.uid,
-        title: 'Password reset requested 🔒',
+        title: 'Password reset requested',
         message: 'A password reset email was sent to your address. If this was not you, please secure your account immediately.',
         type: NOTIFICATION_TYPES.SECURITY,
         related: { route: '/settings?tab=password' },
@@ -305,7 +306,7 @@ export default function SettingsPage() {
           </div>
           {pushEnabled && (
             <p className="form__msg form__msg--success mt-16">
-              ✓ Push notifications are enabled for this device.
+              <Icon name="check" size={15} strokeWidth={2.4} /> Push notifications are enabled for this device.
             </p>
           )}
           {!pushEnabled && !pushLoading && (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Button from '../Button';
 import { useToast } from '../../contexts/ToastContext';
+import Icon from '../Icon';
 
 // Shared "Download PDF" action for every Seedwel Hub document.
 // The PDF generator (and its ~350KB jsPDF dependency) is loaded only when the
@@ -38,7 +39,7 @@ export default function DownloadPdfButton({
       onClick={handleDownload}
       className={`${block ? 'btn--block' : ''} ${className}`}
     >
-      ⬇ {label}
+      <Icon name="download" size={16} /> {label}
     </Button>
   );
 }

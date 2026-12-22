@@ -3,6 +3,7 @@ import Image from './Image';
 import Badge from './Badge';
 import StarRating from './StarRating';
 import { formatCurrency } from '../utils/format';
+import Icon from './Icon';
 
 export default function ServiceCard({ service }) {
   if (!service) return null;
@@ -22,7 +23,7 @@ export default function ServiceCard({ service }) {
         <h3 className="service-card__title">{service.name || 'Unnamed service'}</h3>
         {service.category && <Badge tone="info">{service.category}</Badge>}
         {service.businessName && <div className="service-card__provider">{service.businessName}</div>}
-        {location && <div className="service-card__location">📍 {location}</div>}
+        {location && <div className="service-card__location"><Icon name="location" size={12} /> {location}</div>}
         {rate !== undefined && rate !== null && (
           <div className="service-card__rate">
             {formatCurrency(rate, service.currency)}

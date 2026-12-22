@@ -149,7 +149,7 @@ export async function sendInvoice(invoice, updates = {}) {
   if (invoice.customerId) {
     await createNotification({
       recipientId: invoice.customerId,
-      title: `New invoice from ${invoice.businessName || 'seller'} 📄`,
+      title: `New invoice from ${invoice.businessName || 'seller'}`,
       message: `Invoice ${invoice.invoiceNumber} for ${formatCurrency(total, invoice.currency)} is ready. View it, download the PDF or pay.`,
       type: NOTIFICATION_TYPES.INVOICES,
       related: {

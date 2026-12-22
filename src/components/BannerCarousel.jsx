@@ -13,6 +13,7 @@ import coffeeShop from '../assets/banners/coffee-shop-1600.webp';
 import coffeeShopSmall from '../assets/banners/coffee-shop-960.webp';
 import fashionMarket from '../assets/banners/fashion-market-1600.webp';
 import fashionMarketSmall from '../assets/banners/fashion-market-960.webp';
+import Icon from './Icon';
 
 // Every banner auto-advances after AUTOPLAY_MS. The timer restarts whenever the
 // index changes, so a manual swipe / arrow / dot press always gets a fresh
@@ -154,7 +155,7 @@ function toSlide(banner) {
   return {
     id: `promo-${banner.id}`,
     isPromo: true,
-    eyebrow: banner.discountPercent ? `\u{1F525} Up to ${banner.discountPercent}% OFF` : '\u{1F525} Promotion',
+    eyebrow: banner.discountPercent ? `Up to ${banner.discountPercent}% OFF` : 'Promotion',
     title: banner.headline || 'Special offer',
     subtitle: banner.subline || '',
     cta: [
@@ -398,7 +399,7 @@ export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
 
             <div className="banner-slide__content">
               <p className="banner-slide__eyebrow">
-                <span aria-hidden="true">◆</span> {slide.eyebrow}
+                <Icon name={slide.isPromo ? 'flame' : 'sparkles'} size={14} /> {slide.eyebrow}
               </p>
               <h1 className="banner-slide__title">{slide.title}</h1>
               <p className="banner-slide__subtitle">{slide.subtitle}</p>
@@ -444,7 +445,7 @@ export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
           onClick={prev}
           aria-label="Previous banner"
         >
-          <span aria-hidden="true">‹</span>
+          <Icon name="chevronLeft" size={22} />
         </button>
         <div className="banner-carousel__dots" role="tablist" aria-label="Choose banner">
           {slides.map((slide, i) => (
@@ -466,7 +467,7 @@ export default function BannerCarousel({ promoBanners = EMPTY_BANNERS }) {
           onClick={next}
           aria-label="Next banner"
         >
-          <span aria-hidden="true">›</span>
+          <Icon name="chevronRight" size={22} />
         </button>
       </div>
     </div>

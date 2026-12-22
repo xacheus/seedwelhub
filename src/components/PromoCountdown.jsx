@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatCountdown } from '../utils/promotions';
+import Icon from './Icon';
 
 /**
  * Live "Ends in 2h 35m" countdown.
@@ -26,7 +27,7 @@ export default function PromoCountdown({ endsAt, label = 'Ends in', className = 
 
   return (
     <span className={`promo-countdown ${className}`}>
-      <span aria-hidden="true">⏳</span> {label} {formatCountdown(remaining)}
+      <Icon name="hourglass" size={12} /> {label} {formatCountdown(remaining)}
     </span>
   );
 }

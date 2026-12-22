@@ -1,17 +1,18 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import Icon from '../../components/Icon';
 
 const LINKS = [
-  { to: '/admin', label: 'Overview', icon: '📊', end: true },
-  { to: '/admin/users', label: 'Users', icon: '👥' },
-  { to: '/admin/businesses', label: 'Businesses', icon: '🏢' },
-  { to: '/admin/products', label: 'Products', icon: '📦' },
-  { to: '/admin/orders', label: 'Orders', icon: '🧾' },
-  { to: '/admin/disputes', label: 'Order help & disputes', icon: '🆘' },
-  { to: '/admin/payments', label: 'Payments', icon: '💳' },
-  { to: '/admin/reports', label: 'Reports', icon: '📄' },
-  { to: '/admin/verification', label: 'Verification', icon: '✅' },
-  { to: '/admin/security', label: 'Security', icon: '🔒' },
-  { to: '/admin/fraud', label: 'Fraud', icon: '🛡️' },
+  { to: '/admin', label: 'Overview', icon: 'chart', end: true },
+  { to: '/admin/users', label: 'Users', icon: 'users' },
+  { to: '/admin/businesses', label: 'Businesses', icon: 'building' },
+  { to: '/admin/products', label: 'Products', icon: 'package' },
+  { to: '/admin/orders', label: 'Orders', icon: 'receipt' },
+  { to: '/admin/disputes', label: 'Order help & disputes', icon: 'lifebuoy' },
+  { to: '/admin/payments', label: 'Payments', icon: 'creditCard' },
+  { to: '/admin/reports', label: 'Reports', icon: 'file' },
+  { to: '/admin/verification', label: 'Verification', icon: 'badgeCheck' },
+  { to: '/admin/security', label: 'Security', icon: 'lock' },
+  { to: '/admin/fraud', label: 'Fraud', icon: 'shield' },
 ];
 
 export default function AdminLayout() {
@@ -31,7 +32,7 @@ export default function AdminLayout() {
               end={link.end}
               className={({ isActive }) => `admin-nav__link ${isActive ? 'active' : ''}`}
             >
-              <span aria-hidden="true">{link.icon}</span>
+              <span aria-hidden="true"><Icon name={link.icon} size={18} /></span>
               {link.label}
             </NavLink>
           ))}

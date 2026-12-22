@@ -4,6 +4,7 @@ import StarRating from './StarRating';
 import Badge from './Badge';
 import PromoPrice from './PromoPrice';
 import PromoCountdown from './PromoCountdown';
+import Icon from './Icon';
 
 /**
  * Compact marketplace product card.
@@ -38,7 +39,7 @@ export default function ProductCard({ product, showBusiness = true }) {
         {showBusiness && businessName && (
           <div className="product-card__seller">{businessName}</div>
         )}
-        {product.location && <div className="product-card__location">📍 {product.location}</div>}
+        {product.location && <div className="product-card__location"><Icon name="location" size={12} /> {product.location}</div>}
         {product.promotion?.endAt && (
           <PromoCountdown endsAt={product.promotion.endAt} className="promo-countdown--card" />
         )}

@@ -20,6 +20,7 @@ import {
   filterConversations,
   isPresenceRecent,
 } from '../utils/chat';
+import PreviewText from '../components/chat/PreviewText';
 
 // ---------------------------------------------------------------------------
 // The Messages inbox.
@@ -239,7 +240,7 @@ export default function MessagesPage() {
                         )}
                       </div>
                       <div className="chat-list__item-preview">
-                        {previewFor(conv) || 'No messages yet'}
+                        <PreviewText text={previewFor(conv) || 'No messages yet'} />
                       </div>
                       {listing?.name && (
                         <div className="chat-list__item-context">

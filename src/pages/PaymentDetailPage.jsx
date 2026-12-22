@@ -11,6 +11,7 @@ import { getReceiptByOrder } from '../services/receiptService';
 import { buildDocument } from '../documents/model';
 import { DOCUMENT_TYPES, PAYMENT_STATUS } from '../utils/constants';
 import { formatDateTime } from '../utils/format';
+import Icon from '../components/Icon';
 
 // Payment confirmation document. Renders through the same document identity as
 // receipts, invoices and quotations so every Seedwel Hub record looks alike and
@@ -63,7 +64,7 @@ export default function PaymentDetailPage() {
     <DocumentPage document={doc} backTo="/payments" backLabel="Back to Payments">
       {confirmed && receipt && (
         <div className="panel panel--success">
-          <h2 className="panel__title">✅ Payment confirmed</h2>
+          <h2 className="panel__title"><Icon name="circleCheck" size={20} /> Payment confirmed</h2>
           <p className="text-muted mb-16">
             This payment has been verified by the seller and your receipt is ready.
           </p>

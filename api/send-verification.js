@@ -8,6 +8,7 @@
 // returned to the client — the response carries only a masked address.
 
 import { applyCors, sendJson, verifyCaller } from '../server/apiUtils.js';
+import { resolveCorsOrigin } from '../server/settings.js';
 import { EmailDeliveryError } from '../server/brevo.js';
 import {
   isAdminConfigured,
@@ -51,7 +52,7 @@ function ipAllowed(key) {
 
 export default async function handler(request, response) {
   try {
-    applyCors(request, response);
+    applyCors(request, response, resolveCorsOrigin);
     if (request.method === 'OPTIONS') {
       response.statusCode = 204;
       response.end();

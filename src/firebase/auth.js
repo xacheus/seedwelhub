@@ -53,6 +53,120 @@ export function sendPasswordReset(email) {
   );
 }
 
+// Password reset uses six-digit CODES delivered by Brevo — never Firebase
+// action links. The server (api/send-reset-code.js) looks the account up by
+// email, issues a crypto-random code, stores only its hash, and mails it;
+// api/confirm-reset.js validates the submission and sets the new password on
+// the Firebase Auth record via the Admin SDK. The client can never decide on
+// its own that a reset succeeded — it only requests codes, submits them, and
+// sends the new password for the server to apply.
+function resetApi(path) {
+  const override = import.meta.env.VITE_RESET_API_URL;
+  if (path === 'send-reset-code' && override) return override;
+  // The Capacitor build serves the SPA from https://localhost, where a relative
+  // /api path would not exist — it must call the deployed site instead.
+  return Capacitor.isNativePlatform() ? `${APP_ORIGIN}/api/${path}` : `/api/${path}`;
+}
+
+async function postReset(path, body) {
+  let response;
+  try {
+    response = await fetch(resetApi(path), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    const error = new Error('Could not reach the password reset service. Check your connection and try again.');
+    error.code = 'auth/network-failed';
+    throw error;
+  }
+  return { response, body: await response.json().catch(() => null) };
+}
+
+/**
+ * Requests a fresh six-digit password-reset code for an email. Runs before
+ * the user is signed in, so no token is attached. Resending is safe: the
+ * server invalidates the previous code and enforces a cooldown.
+ */
+export async function requestPasswordResetOtp(email) {
+  const normalized = String(email ?? '').trim();
+  if (!normalized) throw new Error('Enter your email address.');
+
+  const { response, body } = await postReset('send-reset-code', { email: normalized });
+  if (response.status === 429) {
+    const error = new Error('Too many code requests. Please wait before requesting another code.');
+    error.code = 'auth/too-many-requests';
+    error.retryIn = Number(body?.retryIn) || 60;
+    throw error;
+  }
+  if (response.status === 501) {
+    const error = new Error('Password reset email is not configured on the server. Please contact support.');
+    error.code = 'auth/otp-not-configured';
+    throw error;
+  }
+  if (response.status === 502) {
+    const error = new Error('The email service could not send the code. Please try again in a few minutes.');
+    error.code = 'auth/delivery-failed';
+    throw error;
+  }
+  if (!response.ok || !body?.sent) {
+    const error = new Error('Could not send the reset code. Please try again.');
+    error.code = 'auth/reset-send-failed';
+    throw error;
+  }
+  return {
+    status: 'sent',
+    maskedEmail: body.maskedEmail || '',
+    expiresInSeconds: Number(body.expiresInSeconds) || 600,
+    cooldownSeconds: Number(body.cooldownSeconds) || 60,
+  };
+}
+
+/**
+ * Submits a six-digit code and the new password for server-side validation.
+ * On success the server has set the new password on the Firebase Auth record
+ * for the account matching the email. The user should then sign in with the
+ * new password — we do not auto-sign-in (the code is consumed and the session
+ * is not established here).
+ */
+export async function confirmPasswordReset({ email, code, password }) {
+  const normalizedEmail = String(email ?? '').trim();
+  if (!normalizedEmail) throw new Error('Enter your email address.');
+  if (!/^\d{6}$/.test(String(code ?? '').trim())) {
+    throw new Error('Enter the six-digit code from your email.');
+  }
+  if (String(password ?? '').length < 6) {
+    throw new Error('Your password must be at least 6 characters long.');
+  }
+
+  const { response, body } = await postReset('confirm-reset', {
+    email: normalizedEmail,
+    code: String(code ?? '').trim(),
+    password,
+  });
+  if (response.ok && body?.ok) {
+    return { ok: true, reset: true };
+  }
+
+  const messages = {
+    'invalid-code': 'That code is not correct. Check the email and try again.',
+    'invalid-code-format': 'Enter the six-digit code from your email.',
+    'no-active-code': 'That code is not valid. Press Resend Code to get a new one.',
+    'code-expired': 'That code has expired. Press Resend Code to get a new one.',
+    'too-many-attempts': 'Too many incorrect attempts. Press Resend Code to get a new code.',
+    'invalid-email': 'Enter a valid email address.',
+    'password-too-short': 'Your password must be at least 6 characters long.',
+    'reset-not-completed': 'The reset could not be completed. Press Resend Code and try again.',
+    'server-error': 'Something went wrong. Please try again.',
+  };
+  const error = new Error(messages[body?.error] || 'Could not reset the password. Please try again.');
+  error.code = body?.error || 'reset-failed';
+  if (Number.isFinite(body?.attemptsLeft)) error.attemptsLeft = body.attemptsLeft;
+  throw error;
+}
+
 // Email verification uses six-digit CODES delivered by Brevo — never Firebase
 // action links. The server (api/send-verification.js) issues a crypto-random
 // code, stores only its hash, and mails it; api/verify-code.js validates the

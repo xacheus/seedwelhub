@@ -48,6 +48,7 @@ export const ACCOUNT_STATUS = {
 export const COLLECTIONS = {
   USERS: 'users',
   EMAIL_OTPS: 'emailOtps',
+  PASSWORD_RESET_OTPS: 'passwordResetOtps',
   PROFILES: 'profiles',
   BUSINESSES: 'businesses',
   BUSINESS_MEMBERS: 'businessMembers',

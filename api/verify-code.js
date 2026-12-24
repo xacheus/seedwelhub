@@ -9,6 +9,7 @@
 // consumed exactly once).
 
 import { applyCors, readJsonBody, sendJson, verifyCaller } from '../server/apiUtils.js';
+import { resolveCorsOrigin } from '../server/settings.js';
 import {
   isAdminConfigured,
   getAdminAuth,
@@ -24,7 +25,7 @@ import {
 
 export default async function handler(request, response) {
   try {
-    applyCors(request, response);
+    applyCors(request, response, resolveCorsOrigin);
     if (request.method === 'OPTIONS') {
       response.statusCode = 204;
       response.end();

@@ -273,6 +273,28 @@ await check('CORS allows the Capacitor origin and configured sites only', () => 
   assert.equal(resolveCorsOrigin(undefined, env), null);
 });
 
+await check('verification endpoints answer CORS preflight without failing', async () => {
+  const handlers = [
+    (await import('../api/send-verification.js')).default,
+    (await import('../api/verify-code.js')).default,
+  ];
+
+  for (const handler of handlers) {
+    const headers = {};
+    const response = {
+      statusCode: 0,
+      setHeader(name, value) { headers[name] = value; },
+      end(body = '') { this.body = body; },
+    };
+    await handler(
+      { method: 'OPTIONS', headers: { origin: 'https://localhost' } },
+      response
+    );
+    assert.equal(response.statusCode, 204);
+    assert.equal(headers['Access-Control-Allow-Origin'], 'https://localhost');
+  }
+});
+
 console.log('\nWIRING (static)');
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');

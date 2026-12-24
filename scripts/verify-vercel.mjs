@@ -30,6 +30,10 @@ await check('framework/build/output match the Vite app', () => {
   assert.equal(vercel.outputDirectory, 'dist');
 });
 
+await check('password-reset email has time for Firestore and the Brevo timeout', () => {
+  assert.equal(vercel.functions['api/send-reset-code.js']?.maxDuration, 15);
+});
+
 await check('SPA fallback can never capture /api routes', () => {
   const spa = vercel.rewrites.find((r) => r.destination === '/index.html');
   assert.ok(spa, 'SPA rewrite missing');

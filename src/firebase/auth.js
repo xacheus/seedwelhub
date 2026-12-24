@@ -13,6 +13,10 @@ import { Capacitor } from '@capacitor/core';
 import { getAuthActionSettings } from '../utils/authEmailLinks';
 import { APP_ORIGIN } from '../utils/constants';
 import { AUTH_ERROR_MESSAGES, describeAuthError } from '../utils/authErrors';
+import { isResetLinkFallbackStatus, maskResetEmail } from '../utils/resetDelivery';
+
+// Re-export the policy for callers that need to classify a reset response.
+export { isResetLinkFallbackStatus };
 
 function currentEmailActionOrigin() {
   if (Capacitor.isNativePlatform()) return APP_ORIGIN;
@@ -53,13 +57,17 @@ export function sendPasswordReset(email) {
   );
 }
 
-// Password reset uses six-digit CODES delivered by Brevo — never Firebase
-// action links. The server (api/send-reset-code.js) looks the account up by
-// email, issues a crypto-random code, stores only its hash, and mails it;
-// api/confirm-reset.js validates the submission and sets the new password on
-// the Firebase Auth record via the Admin SDK. The client can never decide on
-// its own that a reset succeeded — it only requests codes, submits them, and
-// sends the new password for the server to apply.
+// Password reset normally uses six-digit CODES delivered by Brevo. The server
+// (api/send-reset-code.js) looks the account up by email, issues a crypto-random
+// code, stores only its hash, and mails it; api/confirm-reset.js validates the
+// submission and sets the new password on the Firebase Auth record via the
+// Admin SDK. The client can never decide on its own that a code reset succeeded.
+//
+// Resilience: when the code path is unconfigured (501) or its delivery fails
+// (502), requestPasswordResetOtp falls back to Firebase's own password-reset
+// email. That link is sent by Google, so recovery can still work when Brevo is
+// down or its sending domain is not authenticated. Rate limits, network errors,
+// and other responses do not trigger a second email.
 function resetApi(path) {
   const override = import.meta.env.VITE_RESET_API_URL;
   if (path === 'send-reset-code' && override) return override;
@@ -86,9 +94,44 @@ async function postReset(path, body) {
 }
 
 /**
+ * Fallback used when the Brevo code-send is unavailable (unconfigured or
+ * delivery failed). Sends Firebase's own password-reset email — a link,
+ * delivered by Google, which needs no Brevo account. We return a
+ * `link-sent` result so the UI can tell the user to check their inbox for a
+ * link instead of a code. If the link send itself fails we re-throw the
+ * original code-path error so the user sees the accurate cause and the
+ * Firebase error is not used as an account-existence oracle.
+ */
+async function fallbackToLinkReset(email, originalError) {
+  try {
+    await sendPasswordReset(email);
+  } catch (linkError) {
+    // Keep diagnostics useful without logging the recipient or either email
+    // body. The original error remains the user-facing failure.
+    if (typeof console !== 'undefined') {
+      console.error('[SeedwelHub auth] Firebase reset-link fallback failed', {
+        code: linkError?.code || 'unknown',
+      });
+    }
+    throw originalError;
+  }
+  return {
+    status: 'link-sent',
+    via: 'firebase',
+    maskedEmail: maskResetEmail(email),
+    // No code to expire; the link has Firebase's own (configurable) lifetime.
+    expiresInSeconds: 0,
+    // Match the server's resend cooldown; the next attempt may retry the code
+    // endpoint before falling back to Firebase again.
+    cooldownSeconds: 60,
+  };
+}
+
+/**
  * Requests a fresh six-digit password-reset code for an email. Runs before
  * the user is signed in, so no token is attached. Resending is safe: the
- * server invalidates the previous code and enforces a cooldown.
+ * server invalidates the previous code and enforces a cooldown. If the code
+ * path is unavailable it transparently falls back to Firebase's link reset.
  */
 export async function requestPasswordResetOtp(email) {
   const normalized = String(email ?? '').trim();
@@ -101,15 +144,17 @@ export async function requestPasswordResetOtp(email) {
     error.retryIn = Number(body?.retryIn) || 60;
     throw error;
   }
-  if (response.status === 501) {
-    const error = new Error('Password reset email is not configured on the server. Please contact support.');
-    error.code = 'auth/otp-not-configured';
-    throw error;
-  }
-  if (response.status === 502) {
-    const error = new Error('The email service could not send the code. Please try again in a few minutes.');
-    error.code = 'auth/delivery-failed';
-    throw error;
+  if (isResetLinkFallbackStatus(response.status)) {
+    const notConfigured = response.status === 501;
+    const error = new Error(
+      notConfigured
+        ? 'Password reset email is not configured on the server. Please contact support.'
+        : 'The email service could not send the code. Please try again in a few minutes.'
+    );
+    error.code = notConfigured ? 'auth/otp-not-configured' : 'auth/delivery-failed';
+    // The code path is unavailable — fall back to Firebase's link reset so the
+    // user is not blocked. If that also fails we surface the original problem.
+    return fallbackToLinkReset(normalized, error);
   }
   if (!response.ok || !body?.sent) {
     const error = new Error('Could not send the reset code. Please try again.');
@@ -118,6 +163,7 @@ export async function requestPasswordResetOtp(email) {
   }
   return {
     status: 'sent',
+    via: body.via || 'brevo',
     maskedEmail: body.maskedEmail || '',
     expiresInSeconds: Number(body.expiresInSeconds) || 600,
     cooldownSeconds: Number(body.cooldownSeconds) || 60,

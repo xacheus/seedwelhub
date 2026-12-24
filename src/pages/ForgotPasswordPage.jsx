@@ -14,13 +14,14 @@ const PASSWORD_MIN_LENGTH = 6;
  * Codes are issued by api/send-reset-code.js and applied by
  * api/confirm-reset.js (which sets the new password on the Firebase Auth
  * record via the Admin SDK, only after the code is validated and consumed
- * server-side). No reset link is generated or used anywhere in this flow.
- * This screen never decides the reset on its own, never shows browser alert
- * pop-ups, and never opens an external browser or link.
+ * server-side). If code delivery is unavailable, the request helper can send
+ * Firebase's own reset link instead; the link-sent screen makes that choice
+ * clear. This screen never decides a code reset on its own, never shows
+ * browser alert pop-ups, and never opens an external browser or link.
  */
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
-  const [step, setStep] = useState('request'); // request | reset
+  const [step, setStep] = useState('request'); // request | reset | link-sent
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''));
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -39,25 +40,36 @@ export default function ForgotPasswordPage() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  const sendCode = useCallback(async () => {
+  const sendCode = useCallback(async (emailOverride) => {
     if (sending || cooldown > 0) return;
+    const destinationEmail = typeof emailOverride === 'string' ? emailOverride.trim() : email;
     setSending(true);
-    setMessage({ type: 'info', text: 'Sending your six-digit code…' });
+    setMessage({ type: 'info', text: 'Sending your reset email…' });
     try {
-      const result = await requestPasswordResetOtp(email);
+      const result = await requestPasswordResetOtp(destinationEmail);
       if (result.maskedEmail) setMasked(result.maskedEmail);
       setCooldown(result.cooldownSeconds || 60);
-      setStep('reset');
       setDigits(Array(OTP_LENGTH).fill(''));
+      if (result.status === 'link-sent') {
+        // Do not ask for a code that was never issued. Firebase's link flow
+        // completes the reset in its own action page.
+        setStep('link-sent');
+        setMessage({
+          type: 'success',
+          text: `We sent a password reset link to ${result.maskedEmail || destinationEmail}. Open the link to choose a new password.`,
+        });
+        return;
+      }
+      setStep('reset');
       setMessage({
         type: 'success',
-        text: `We have sent a six-digit code to ${result.maskedEmail || email}. Enter it below to choose a new password.`,
+        text: `We have sent a six-digit code to ${result.maskedEmail || destinationEmail}. Enter it below to choose a new password.`,
       });
     } catch (error) {
       if (error.code === 'auth/too-many-requests') setCooldown(error.retryIn || 60);
       setMessage({
         type: 'error',
-        text: error.message || 'Could not send the code. Please try again in a few minutes.',
+        text: error.message || 'Could not send the reset email. Please try again in a few minutes.',
       });
     } finally {
       setSending(false);
@@ -73,7 +85,7 @@ export default function ForgotPasswordPage() {
       return;
     }
     setEmail(normalized);
-    await sendCode();
+    await sendCode(normalized);
   };
 
   const setDigit = (index, value) => {
@@ -178,12 +190,49 @@ export default function ForgotPasswordPage() {
     );
   }
 
+  if (step === 'link-sent') {
+    return (
+      <div className="auth-card">
+        <h1 className="auth-card__title">Check your email</h1>
+        <p className="auth-card__subtitle">
+          We sent a password reset link to <strong>{masked || email}</strong>.
+        </p>
+        <p className="auth-card__subtitle">
+          Open the link and choose a new password. If it does not arrive, check your spam folder.
+        </p>
+
+        {message ? (
+          <p className={`otp-message otp-message--${message.type}`} role="status" aria-live="polite">
+            {message.text}
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          className="btn btn--outline btn--block"
+          onClick={sendCode}
+          disabled={sending || cooldown > 0}
+        >
+          {sending
+            ? 'Sending…'
+            : cooldown > 0
+              ? `Send another link in ${cooldown}s`
+              : 'Send another link'}
+        </button>
+
+        <div className="auth-card__alt">
+          <Link to="/login">Back to sign in</Link>
+        </div>
+      </div>
+    );
+  }
+
   if (step === 'request') {
     return (
       <div className="auth-card">
         <h1 className="auth-card__title">Reset password with a code</h1>
         <p className="auth-card__subtitle">
-          Request a six-digit code by email, then choose a new password. No reset link is used.
+          Request a six-digit code by email, then choose a new password. If code delivery is unavailable, we’ll send a secure reset link instead.
         </p>
 
         {message ? (

@@ -1,10 +1,10 @@
-// Password-reset OTP: template, composer, and end-to-end wiring for the Brevo
-// code flow (replacing the Firebase link reset).
+// Password-reset OTP: template, composer, API/client wiring, and the explicit
+// Firebase link fallback used only when code delivery is unavailable.
 //
 // Verifies the reset template carries the code and never a Firebase action
-// link, the composer refuses malformed codes before any send, and the new
-// API handlers + screen + Firestore rule form a code-only reset with no
-// Firebase link machinery anywhere in the flow.
+// link, the composer refuses malformed codes before any send, the API handlers
+// + screen + Firestore rule preserve the code flow, and the client fallback is
+// limited to the two retryable delivery/configuration responses.
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -15,6 +15,10 @@ import {
   composeAndSendResetEmail,
   RESET_EXPIRY_MINUTES,
 } from '../server/resetComposer.js';
+import {
+  isResetLinkFallbackStatus,
+  maskResetEmail,
+} from '../src/utils/resetDelivery.js';
 
 let passed = 0;
 async function check(name, fn) {
@@ -95,6 +99,24 @@ await check('composer default expiry is 10 minutes', () => {
   assert.equal(RESET_EXPIRY_MINUTES, 10);
 });
 
+console.log('\nRESET DELIVERY FALLBACK POLICY');
+
+await check('only unconfigured and delivery-failed responses trigger link fallback', () => {
+  for (const status of [501, 502, '501', '502']) {
+    assert.equal(isResetLinkFallbackStatus(status), true, `${status} should fall back`);
+  }
+  for (const status of [0, 200, 400, 429, 500, null, undefined]) {
+    assert.equal(isResetLinkFallbackStatus(status), false, `${status} must not fall back`);
+  }
+});
+
+await check('link-fallback destination is masked before it reaches the UI', () => {
+  const masked = maskResetEmail('chanda@example.com');
+  assert.notEqual(masked, 'chanda@example.com');
+  assert.match(masked, /^c•+@example\.com$/);
+  assert.equal(maskResetEmail('not-an-email'), '••••••');
+});
+
 console.log('\nWIRING (static): handlers, screen, rules');
 
 const apiSend = await read('api/send-reset-code.js');
@@ -129,25 +151,37 @@ await check('confirm-reset validates the code then sets the password server-side
   assert.doesNotMatch(apiConfirm, /sendPasswordResetEmail/);
 });
 
-await check('reset screen is a six-digit code UI with no alerts or links', () => {
+await check('reset screen keeps the code UI and has a separate link-sent state', () => {
   assert.match(pageSource, /OTP_LENGTH = 6/);
   assert.match(pageSource, /Reset password with a code/);
   assert.match(pageSource, /six-digit code/);
   assert.match(pageSource, /requestPasswordResetOtp/);
   assert.match(pageSource, /confirmPasswordReset/);
+  assert.match(pageSource, /result\.status === 'link-sent'/);
+  assert.match(pageSource, /Check your email/);
+  assert.match(pageSource, /Send another link/);
   assert.doesNotMatch(pageSource, /sendPasswordReset\(/);
   assert.doesNotMatch(pageSource, /alert\(/);
   assert.doesNotMatch(pageSource, /window\.open\(/);
   assert.doesNotMatch(pageSource, /location\.href *=/);
 });
 
-await check('the reset client helpers post to the code endpoints, never a link', () => {
+await check('client posts code requests and isolates the Firebase link fallback', () => {
   assert.match(authSource, /requestPasswordResetOtp/);
   assert.match(authSource, /confirmPasswordReset/);
-  assert.match(authSource, /send-reset-code/);
+  assert.match(authSource, /postReset\('send-reset-code'/);
   assert.match(authSource, /confirm-reset/);
-  // The new flow must not route through the Firebase link reset.
-  assert.doesNotMatch(authSource, /requestPasswordResetOtp[^]*firebaseSendPasswordResetEmail/);
+  assert.match(authSource, /fallbackToLinkReset/);
+  assert.match(authSource, /status: 'link-sent'/);
+  assert.match(authSource, /response\.status === 429/);
+  // Firebase is only called by the fallback helper, not to complete a code.
+  assert.match(authSource, /await sendPasswordReset\(email\)/);
+});
+
+await check('delivery failures have safe server-side diagnostics', () => {
+  assert.match(apiSend, /send-reset-code email delivery failed/);
+  assert.match(apiSend, /code: error\.code/);
+  assert.match(apiSend, /status: error\.status/);
 });
 
 await check('Firestore rules lock the reset-OTP collection to the server', () => {

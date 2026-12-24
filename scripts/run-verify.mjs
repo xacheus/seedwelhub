@@ -16,6 +16,7 @@ const UNIT_SUITES = [
   '/scripts/verify-documents.mjs',
   '/scripts/verify-email.mjs',
   '/scripts/verify-auth.mjs',
+  '/scripts/verify-password-reset.mjs',
   '/scripts/verify-brevo.mjs',
   '/scripts/verify-otp.mjs',
   '/scripts/verify-message-email.mjs',

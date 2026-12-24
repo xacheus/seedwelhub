@@ -4,6 +4,8 @@ import {
   AUTH_ERROR_MESSAGES,
   GENERIC_AUTH_MESSAGE,
   KNOWN_AUTH_ERROR_CODES,
+  RESET_UNAVAILABLE_MESSAGE,
+  UNKNOWN_AUTH_MESSAGE,
   describeAuthError,
   friendlyAuthError,
 } from '../src/utils/authErrors.js';
@@ -29,18 +31,32 @@ const err = (code, message = '') => Object.assign(new Error(message), { code });
 
 console.log('\nFIREBASE AUTH ERROR COPY (no dead-end "Something went wrong")');
 
-check('the dead-end fallback is only used for genuinely unknown codes', () => {
+check('an unknown code is answered in plain words with a next step, never a dead end', () => {
+  // This used to be "Something went wrong. Please try again." — the sentence
+  // behind "Could not send reset email." being unreportable. A code this app
+  // has never met now still gets honest, actionable copy.
   const unknown = describeAuthError(err('auth/some-brand-new-code'), context);
-  assert.equal(unknown.message, GENERIC_AUTH_MESSAGE);
+  assert.equal(unknown.message, UNKNOWN_AUTH_MESSAGE);
+  assert.notEqual(unknown.message, GENERIC_AUTH_MESSAGE);
+  assert.match(unknown.message, /try again/i);
+  assert.match(unknown.message, /support/i);
   assert.equal(unknown.kind, 'unknown');
   assert.equal(unknown.code, 'auth/some-brand-new-code');
   // The raw code must still reach the developer through the hint/log.
   assert.match(unknown.hint, /auth\/some-brand-new-code/);
+  // A failure with no code at all keeps the neutral fallback.
+  assert.equal(describeAuthError(new Error('no code here'), context).message, GENERIC_AUTH_MESSAGE);
+  assert.ok(RESET_UNAVAILABLE_MESSAGE.length > 20);
 });
 
 check('a missing error object still yields a safe message (never a crash)', () => {
   assert.equal(friendlyAuthError(null, context), GENERIC_AUTH_MESSAGE);
   assert.equal(describeAuthError(undefined).message, GENERIC_AUTH_MESSAGE);
+  for (const junk of [null, undefined, 'text', 42, {}, { code: 7 }]) {
+    const described = describeAuthError(junk, context);
+    assert.ok(described.message && described.message.length > 10);
+    assert.doesNotMatch(described.message, /undefined|auth\//);
+  }
 });
 
 check('every mapped code has real copy that differs from the generic line', () => {

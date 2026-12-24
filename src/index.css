@@ -612,6 +612,103 @@ a.card:hover {
   overflow-wrap: anywhere;
 }
 
+/* --- Password reset: shared result notices (Settings → Password, Forgot
+   password, Reset password, Register) -------------------------------------- */
+.reset-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.reset-result__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.reset-result__title {
+  margin: 0;
+  font-weight: 600;
+}
+.reset-result__text {
+  margin: 4px 0 0;
+  font-weight: 400;
+}
+.reset-result__text--muted {
+  opacity: 0.85;
+  font-size: 13px;
+}
+.reset-result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.reset-result .btn--outline {
+  border-color: currentColor;
+  color: inherit;
+  background: transparent;
+}
+.reset-result .btn--ghost {
+  color: inherit;
+}
+.reset-result .btn--outline:disabled,
+.reset-result .btn--ghost:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.form__msg--info:has(> svg) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+.form__msg--info:has(> svg) svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.reset-address {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reset-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.reset-actions .btn--block {
+  align-self: stretch;
+}
+.auth-card .reset-actions {
+  align-items: stretch;
+}
+/* Password input with a Show/Hide control (login + choose-new-password). */
+.password-field {
+  position: relative;
+}
+.password-field .form__input {
+  padding-right: 76px;
+}
+.password-field__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--green-dark);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.password-field__toggle:hover {
+  background: rgba(16, 31, 54, 0.06);
+}
+
 .checkbox-row {
   display: flex;
   align-items: flex-start;

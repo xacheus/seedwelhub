@@ -5,6 +5,8 @@ import {
   signOut,
   onAuthStateChanged,
   sendPasswordResetEmail as firebaseSendPasswordResetEmail,
+  verifyPasswordResetCode as firebaseVerifyPasswordResetCode,
+  confirmPasswordReset as firebaseConfirmPasswordReset,
   updateProfile,
   fetchSignInMethodsForEmail,
 } from 'firebase/auth';
@@ -13,6 +15,9 @@ import { Capacitor } from '@capacitor/core';
 import { getAuthActionSettings } from '../utils/authEmailLinks';
 import { APP_ORIGIN } from '../utils/constants';
 import { AUTH_ERROR_MESSAGES, describeAuthError } from '../utils/authErrors';
+import { describePasswordResetError, withResetDescription } from '../utils/passwordReset';
+export { hasPasswordResetCode as hasPasswordResetActionLink, isPasswordResetCompletion } from '../utils/passwordReset';
+import { deliverPasswordResetEmail, federatedProviderLabel, noPasswordError } from '../utils/passwordResetTransport';
 
 function currentEmailActionOrigin() {
   if (Capacitor.isNativePlatform()) return APP_ORIGIN;
@@ -45,12 +50,161 @@ export function syncProfile({ displayName, photoURL }) {
   return updateProfile(user, { displayName, photoURL });
 }
 
-export function sendPasswordReset(email) {
-  return firebaseSendPasswordResetEmail(
-    auth,
-    email,
-    getAuthActionSettings('resetPassword', currentEmailActionOrigin())
-  );
+// --- Password reset --------------------------------------------------------
+//
+// The reset request is built from the email address alone (see
+// `src/utils/passwordReset.js`): no window, no storage, no time zone, and never
+// the host this page happens to be served from. It used to pass a continuation
+// URL built from `window.location.origin`; Firebase rejects that URL when the
+// host is not an Authorized domain, which is why "Send Password Reset Email"
+// failed with "Could not send reset email." on preview hosts and custom
+// domains. `deliverPasswordResetEmail` also makes one safe second attempt
+// without the optional return URL when Firebase says that part was refused.
+//
+// `options.user` is the signed-in account when the request comes from inside
+// the app. When it is supplied and has no password credential the call fails
+// at once with `auth/no-password-credential`, instead of reporting success for
+// an email that can never arrive.
+//
+// The returned promise never rejects with an undescribed error: on failure the
+// error carries a `passwordReset` property (message, detail, code, kind), and
+// the raw code has been written to the console for the developer.
+export async function sendPasswordReset(email, options = {}) {
+  if (options.user && !hasPasswordCredential(options.user)) {
+    // Raised here rather than sent: Firebase would answer "sent" and deliver
+    // nothing. Described like any other reset failure, but never logged — the
+    // account owner is being told a fact about their account, not shown an
+    // error.
+    throw withResetDescription(accountHasNoPassword(options.user), authContext());
+  }
+  const continueOrigin = options.continueOrigin || APP_ORIGIN;
+  try {
+    const result = await deliverPasswordResetEmail({
+      email,
+      continueOrigin,
+      // `settings` is the optional continuation part of the reset request —
+      // the canonical return URL. Without it Firebase sends the same mail and
+      // returns the user to its own page; that second form is used only when
+      // Firebase has said the optional part was refused.
+      send: (address, settings) =>
+        settings
+          ? firebaseSendPasswordResetEmail(auth, address, settings)
+          : firebaseSendPasswordResetEmail(auth, address),
+      fallbackSend: (address) => firebaseSendPasswordResetEmail(auth, address),
+    });
+    return { ...result, local: false };
+  } catch (error) {
+    // Every real failure is described once, here: the raw code and the fix go
+    // to the console, never to the screen. A `quiet` caller (one that is
+    // asking a question rather than sending) gets the same error, described.
+    const described = withResetDescription(error, authContext());
+    if (options.quiet) throw described;
+    throw passwordResetErrorInfo(described);
+  }
+}
+
+/**
+ * Structured, user-safe description of a password-reset failure. Same logging
+ * discipline as `authErrorInfo`: the raw code and the fix go to the console,
+ * never to the screen.
+ */
+export function passwordResetErrorInfo(error) {
+  const info = describePasswordResetError(error, authContext());
+  // An error that already carries its description has already been logged by
+  // `sendPasswordReset`; logging it again would double every line.
+  if (error?.passwordReset?.message) return info;
+  if (
+    typeof console !== 'undefined' &&
+    info.kindOfFailure !== 'invalid-address' &&
+    info.kindOfFailure !== 'unconfirmed' &&
+    error?.code !== 'auth/no-password-credential'
+  ) {
+    console.error(
+      `[SeedwelHub auth] password-reset ${info.kindOfFailure} failure (${info.code || 'no code'})`,
+      error?.message ? `— ${error.message}` : '',
+      info.hint
+    );
+  }
+  return info;
+}
+
+/** The diagnostics context (project, host, origin) used for console hints. */
+export function authDiagnostics() {
+  return authContext();
+}
+
+// A linked provider is stored under one of two IDs depending on how the
+// account was created: "password" for an email + password sign-in, and the
+// older raw "email" for accounts registered before that name was used.
+const EMAIL_PASSWORD_PROVIDER_IDS = new Set(['password', 'email']);
+
+/**
+ * True when the account can sign in with an email address and a password, i.e.
+ * when a password-reset email has somewhere to go. A `user` argument of
+ * `undefined` means "the signed-in account"; pass `null` to ask about nobody.
+ */
+export function hasPasswordCredential(user) {
+  const account = user === undefined ? auth.currentUser : user;
+  if (!account) return false;
+  const providers = Array.isArray(account.providerData)
+    ? account.providerData.map((provider) => provider?.providerId).filter(Boolean)
+    : [];
+  if (!providers.length) {
+    // Very old sessions carry no provider list at all.
+    return Boolean(account.email);
+  }
+  return providers.some((id) => EMAIL_PASSWORD_PROVIDER_IDS.has(id));
+}
+
+/** Name of the linked provider an account without a password signs in with. */
+export function linkedProviderLabel(user = auth.currentUser) {
+  return federatedProviderLabel(user);
+}
+
+/** Thrown instead of sending a reset email that could never arrive. */
+export function accountHasNoPassword(user = auth.currentUser) {
+  return noPasswordError(federatedProviderLabel(user));
+}
+
+// --- Firebase action-link recovery ----------------------------------------
+//
+// Firebase's reset mail opens its hosted handler, which carries a one-time
+// `oobCode` and forwards to the template's "continue URL" — the in-app
+// reset-password screen. Until now the app had no screen for that code:
+// following the link dropped the person on the home screen (if they were
+// still signed in) or on the login screen, and the only sign that anything had
+// happened was the "?passwordReset=complete" banner. `ResetPasswordPage` now
+// consumes the code in the app, on every device, through the calls below. The
+// URL rules themselves live in `src/utils/passwordReset.js`.
+
+/** Ask Firebase which address a reset code belongs to (and whether it is still valid). */
+export function verifyPasswordResetCode(oobCode) {
+  return firebaseVerifyPasswordResetCode(auth, String(oobCode ?? '').trim());
+}
+
+/** Set the new password for a valid reset code. The code is single-use. */
+export function completePasswordReset(oobCode, newPassword) {
+  return firebaseConfirmPasswordReset(auth, String(oobCode ?? '').trim(), String(newPassword ?? ''));
+}
+
+/**
+ * The name of the social provider an address is linked to when that account
+ * has no password ("" otherwise). Used by the forgot-password screen, which
+ * cannot see a provider list because nobody is signed in. Returns "" on any
+ * doubt — an unknown address and a network hiccup both answer "not known" — so
+ * the screen never claims something it does not know.
+ */
+export async function federatedProviderForEmail(email) {
+  const address = String(email || '').trim().toLowerCase();
+  if (!address) return '';
+  try {
+    const methods = await fetchSignInMethodsForEmail(auth, address);
+    if (!Array.isArray(methods) || !methods.length) return '';
+    if (methods.some((method) => EMAIL_PASSWORD_PROVIDER_IDS.has(method))) return '';
+    return federatedProviderLabel({ providerData: methods.map((providerId) => ({ providerId })) });
+  } catch {
+    return '';
+  }
 }
 
 // Email verification uses six-digit CODES delivered by Brevo — never Firebase
@@ -224,4 +378,23 @@ export { describeAuthError };
 export function isEmailVerified() {
   const user = auth.currentUser;
   return Boolean(user && user.emailVerified);
+}
+
+/**
+ * Wait until Firebase Auth has restored (or ruled out) a session. Used only by
+ * the password-reset action-link route, which must decide between the
+ * new-password form and the login screen and must not do so before the stored
+ * session has been read on this device.
+ */
+export function waitForAuthReady() {
+  return new Promise((resolve) => {
+    if (typeof auth.authStateReady === 'function') {
+      auth.authStateReady().then(() => resolve(auth.currentUser), () => resolve(auth.currentUser));
+      return;
+    }
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe();
+      resolve(user);
+    });
+  });
 }

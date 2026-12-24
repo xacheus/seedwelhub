@@ -9,6 +9,7 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { LocationProvider } from './contexts/LocationContext';
 import { CartProvider } from './contexts/CartContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import { resetPasswordRouteFor, RESET_PASSWORD_PAGE } from './utils/passwordReset';
 import './index.css';
 
 // Register the app service worker (safe even when unsupported). The same worker
@@ -42,11 +43,37 @@ function restoreDeepLink() {
 }
 restoreDeepLink();
 
+// Password-reset links must open the form that redeems their code. Firebase
+// sends the visitor back to the "continue URL"; depending on the host that URL
+// can arrive at "/", "/login", or be bounced through 404.html. Whatever path
+// the code turns up on, the address bar is rewritten — before the router reads
+// it — to /reset-password, so the one-time code is redeemed in the app and is
+// never left in the URL of an unrelated screen.
+function normalisePasswordResetLink() {
+  try {
+    const target = resetPasswordRouteFor(window.location.pathname, window.location.search);
+    if (target) {
+      window.history.replaceState(null, '', target);
+      return;
+    }
+    // Already on the right screen, but the link was typed with a trailing
+    // slash or in capitals: one canonical address for the same thing.
+    const path = String(window.location.pathname || '').replace(/\/+$/, '') || '/';
+    if (path.toLowerCase() === RESET_PASSWORD_PAGE && window.location.pathname !== RESET_PASSWORD_PAGE) {
+      window.history.replaceState(null, '', RESET_PASSWORD_PAGE + window.location.search + window.location.hash);
+    }
+  } catch {
+    /* history unavailable — the router-level redirect in App still applies */
+  }
+}
+normalisePasswordResetLink();
+
 // The opening titles are a once-per-session welcome on the home page:
 //
 //   - Repeat opens in the same session: never play again.
-//   - Deep links (shared product / order / message / verification email):
-//     the titles belong to the front door, so `/…` destinations open at once.
+//   - Deep links (shared product / order / message / verification email /
+//     password-reset link): the titles belong to the front door, so `/…`
+//     destinations open at once.
 //   - `prefers-reduced-motion: reduce`: start with the titles off instead of
 //     mounting them only to dismiss them. The preference is watched live, so
 //     turning reduced motion on mid-intro dismisses it immediately.
@@ -56,6 +83,10 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 function isHomePath() {
   try {
+    // The welcome titles belong to the front door. A password-reset link that
+    // lands on "/" (for example after a static host rewrote it) is a
+    // destination too — the person came here to choose a new password.
+    if (resetPasswordRouteFor(window.location.pathname, window.location.search)) return false;
     return window.location.pathname === '/';
   } catch {
     return true; // no location to inspect — treat as home

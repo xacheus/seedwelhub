@@ -15,9 +15,27 @@
 // This module is deliberately free of Firebase imports so it can be unit
 // tested in Node without initialising a Firebase app.
 
+// The last resort, for a failure that carried no code at all. Kept as it was
+// so callers that compare against it still work.
 export const GENERIC_AUTH_MESSAGE = 'Something went wrong. Please try again.';
+// The password-reset email could not be sent. This is the safe line for the
+// reset screens themselves; every failure is additionally classified by
+// `src/utils/passwordReset.js`, which says more about each cause.
+export const RESET_UNAVAILABLE_MESSAGE =
+  'The reset email could not be sent right now. Please try again in a moment.';
+// Shown when Firebase answers with a code this app has not met before. It is
+// plain language and tells the person what to do next, so a new code can
+// never put the dead-end line back in front of a user — which is exactly how
+// "Could not send reset email." came to be reported in the first place. The
+// raw code reaches the developer through `hint` and the console log only.
+export const UNKNOWN_AUTH_MESSAGE =
+  'We could not complete that request right now. Please try again in a moment — if it keeps happening, contact Seedwel support.';
 export const NETWORK_AUTH_MESSAGE =
   'Network problem. Please check your connection and retry.';
+// Same bucket, neutral wording, for flows that are not a sign-in (sending an
+// email, redeeming a link). The reset screens use this one.
+export const NETWORK_GENERIC_MESSAGE =
+  'No internet connection. Please check your connection and try again — nothing was sent, so it is safe to retry.';
 
 const ENTRIES = {
   // ---- Credentials -------------------------------------------------------
@@ -81,6 +99,12 @@ const ENTRIES = {
     kind: 'account',
     message: 'Please choose a stronger password.',
   },
+  // Firebase reports a password policy violation on the reset screen under a
+  // different code than the one above.
+  'auth/password-does-not-meet-requirements-in-app': {
+    kind: 'credentials',
+    message: 'Please choose a stronger password.',
+  },
   'auth/unverified-email': {
     kind: 'account',
     message: 'Please verify your email address before continuing.',
@@ -88,6 +112,10 @@ const ENTRIES = {
   'auth/requires-recent-login': {
     kind: 'account',
     message: 'Please sign in again before performing this action.',
+  },
+  'auth/user-mismatch': {
+    kind: 'account',
+    message: 'This account was signed in differently. Please sign in again, then retry.',
   },
   'auth/user-token-expired': {
     kind: 'account',
@@ -101,7 +129,9 @@ const ENTRIES = {
   },
   'auth/quota-exceeded': {
     kind: 'rate-limit',
-    message: 'Too many sign-in attempts right now. Please try again shortly.',
+    message: 'Too many attempts right now. Please try again shortly.',
+    hint: ({ projectId }) =>
+      `Firebase Auth reported a usage quota for project ${projectId || '(unknown project)'}. Check Authentication → Usage / the Identity Toolkit quota, then retry.`,
   },
 
   // ---- Transport ---------------------------------------------------------
@@ -179,11 +209,24 @@ const ENTRIES = {
   'auth/expired-action-code': {
     kind: 'action-code',
     message: 'This link has expired. Please request a new one.',
+    hint: () =>
+      'The one-time code in the email is older than Firebase allows (default: one hour). Nothing to fix in the console — the reset screen offers a fresh link.',
   },
   'auth/invalid-action-code': {
     kind: 'action-code',
     message: 'This link has already been used or is invalid. Please request a new one.',
+    hint: () =>
+      'The one-time code was already redeemed, was replaced by a newer reset email, or was altered in transit. The reset screen offers a fresh link.',
   },
+  // Raised by this app (not by Firebase) when a reset link was opened without
+  // its one-time code, e.g. because a mail client cut the address short.
+  'auth/missing-action-code': {
+    kind: 'action-code',
+    message: 'This link is incomplete. Please request a new one.',
+    hint: () =>
+      'The reset URL reached the app without its oobCode parameter. Check that the email template did not wrap or shorten the link.',
+  },
+
   'auth/invalid-message-payload': {
     kind: 'configuration',
     message: 'The email could not be sent. Please contact support.',
@@ -195,6 +238,16 @@ const ENTRIES = {
     message: 'The email could not be sent. Please contact support.',
     hint: () =>
       'Fix the sender name/address in Firebase Console → Authentication → Templates.',
+  },
+  'auth/missing-android-pkg-name': {
+    kind: 'configuration',
+    message: 'The email could not be sent. Please contact support.',
+    hint: () =>
+      'An Android package name was supplied for the action link but no install URL was given. Send the request without actionCodeSettings, or supply both.',
+  },
+  'auth/missing-continue-uri-in-settings': {
+    kind: 'configuration',
+    message: 'The email could not be sent. Please contact support.',
   },
 
   // ---- Browser / WebView environment ------------------------------------
@@ -238,6 +291,19 @@ const ENTRIES = {
     kind: 'environment',
     message: 'Verification failed. Please refresh the page and try again.',
   },
+
+  // ---- Password reset ----------------------------------------------------
+  // Raised by this app (not by Firebase) when the signed-in account has no
+  // password credential, so a reset email could never arrive.
+  'auth/no-password-credential': {
+    kind: 'account',
+    message:
+      'This account signs in with a linked provider, so there is no password to reset. Sign in with that provider instead.',
+    hint: () =>
+      'The account has no password credential, so no reset email was requested. Firebase would have answered "sent" and delivered nothing.',
+  },
+  // Password-policy failures when a new password is chosen from a reset link
+  // are listed under "Account state" above.
 };
 
 // Codes the backend occasionally returns in a long form, e.g.
@@ -302,10 +368,13 @@ export function describeAuthError(error, context = {}) {
 
   const message =
     entry?.message ||
-    (kind === 'network' ? NETWORK_AUTH_MESSAGE : GENERIC_AUTH_MESSAGE);
+    (kind === 'network' ? NETWORK_AUTH_MESSAGE : rawCode ? UNKNOWN_AUTH_MESSAGE : GENERIC_AUTH_MESSAGE);
 
   let hint = entry?.hint ? entry.hint(context) : '';
   if (!hint) {
+    // An unmapped code is still explained in plain words on screen, and the
+    // developer gets the exact code and where to look. That way a brand-new
+    // Firebase error is diagnosable instead of ending at "Something went wrong."
     hint = rawCode
       ? `Unmapped Firebase Auth error "${rawCode}". Check the Auth configuration for project ${context.projectId || '(unknown project)'}.`
       : `No Firebase error code was provided (${error?.message || 'unknown error'}). Check the Auth configuration for project ${context.projectId || '(unknown project)'}.`;

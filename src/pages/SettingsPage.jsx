@@ -3,12 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import ResponsiveTabs from '../components/ResponsiveTabs';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import Spinner from '../components/Spinner';
 import Button from '../components/Button';
 import { updateProfile } from '../services/userService';
 import { createNotification } from '../services/notificationService';
 import { NOTIFICATION_TYPES } from '../utils/constants';
-import { sendPasswordReset, isEmailVerified, logout } from '../firebase/auth';
+import { isEmailVerified, logout } from '../firebase/auth';
 import { getLowDataMode, setLowDataMode } from '../utils/media';
 import { getFirebaseMessagingToken, requestNotificationPermission } from '../firebase/messaging';
 import {
@@ -17,6 +16,8 @@ import {
   deleteDeviceTokensForUser,
 } from '../services/deviceTokenService';
 import Icon from '../components/Icon';
+import { LoadingState, ErrorState } from '../components/PageState';
+import PasswordResetSection from '../components/auth/PasswordResetSection';
 
 // Notification categories the user can individually switch off. Everything
 // defaults to ON so existing users keep receiving what they receive today.
@@ -117,8 +118,24 @@ export default function SettingsPage() {
     };
   }, [user]);
 
-  if (loading || !profile) {
-    return <div className="container page"><Spinner size="large" /></div>;
+  // The page used to show a spinner until the profile document arrived, and
+  // kept spinning for ever when that document could not be read (a Firestore
+  // permission or offline error). It now loads, explains, and offers a retry.
+  if (loading) {
+    return <div className="container page"><LoadingState label="Loading your settings…" /></div>;
+  }
+  if (!profile) {
+    return (
+      <div className="container page">
+        <div className="panel">
+          <ErrorState
+            title="We could not load your settings"
+            message="Your account is signed in, but its profile could not be read on this device. Check your connection and try again."
+            onRetry={() => (refreshProfile ? refreshProfile().catch(() => {}) : window.location.reload())}
+          />
+        </div>
+      </div>
+    );
   }
 
   const handleSaveProfile = async () => {
@@ -134,22 +151,19 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSendPasswordReset = async () => {
-    try {
-      await sendPasswordReset(user.email);
-      showToast('Password reset email sent. Please check your inbox.', 'success');
-      // Account/security alert in the notification centre (and push pipeline)
-      // so the account owner sees the reset request in their activity feed.
-      createNotification({
-        recipientId: user.uid,
-        title: 'Password reset requested',
-        message: 'A password reset email was sent to your address. If this was not you, please secure your account immediately.',
-        type: NOTIFICATION_TYPES.SECURITY,
-        related: { route: '/settings?tab=password' },
-      }).catch(() => {});
-    } catch (err) {
-      showToast('Could not send reset email.', 'error');
-    }
+  // The Password tab owns its own request state (sending / sent / failed,
+  // with the reason shown in the panel), so the page only records the
+  // security event once an email has actually gone out.
+  const handlePasswordResetSent = (result) => {
+    // Account/security alert in the notification centre (and push pipeline)
+    // so the account owner sees the reset request in their activity feed.
+    createNotification({
+      recipientId: user.uid,
+      title: 'Password reset requested',
+      message: `A password reset email was sent to ${result?.email || 'your address'}. If this was not you, please secure your account immediately.`,
+      type: NOTIFICATION_TYPES.SECURITY,
+      related: { route: '/settings?tab=password' },
+    }).catch(() => {});
   };
 
   const handleVerifyEmail = () => {
@@ -280,11 +294,11 @@ export default function SettingsPage() {
       )}
 
       {tab === 'password' && (
-        <div className="panel">
-          <h2 className="panel__title">Password</h2>
-          <p className="text-muted">We'll send a reset link to your email address.</p>
-          <Button variant="primary" onClick={handleSendPasswordReset}>Send Password Reset Email</Button>
-        </div>
+        <PasswordResetSection
+          user={user}
+          email={user?.email || ''}
+          onSent={handlePasswordResetSent}
+        />
       )}
 
       {tab === 'notifications' && (

@@ -417,6 +417,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ---------- password-reset OTP codes (server-only) ----------
+    // Six-digit password-reset codes live here as salted HMAC hashes. They are
+    // written, read and consumed exclusively by the Admin SDK inside
+    // api/send-reset-code.js and api/confirm-reset.js. Clients have no access
+    // at all — they can only submit a code to the API for server-side checks.
+    match /passwordResetOtps/{otpId} {
+      allow read, write: if false;
+    }
+
     // ---------- users ----------
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();

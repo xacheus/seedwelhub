@@ -186,6 +186,23 @@ await check('buyer info validation bounds every field', () => {
   );
 });
 
+const { DEFAULT_PAYMENT_SETTINGS, defaultPaymentSettings, SELLER_PAYMENT_METHOD_TYPES } =
+  await import('../src/utils/constants.js');
+
+await check('DEFAULT_PAYMENT_SETTINGS defines the default seller payment method shape', () => {
+  assert.ok(DEFAULT_PAYMENT_SETTINGS, 'DEFAULT_PAYMENT_SETTINGS must be defined');
+  assert.equal(DEFAULT_PAYMENT_SETTINGS.type, 'bank_transfer');
+  assert.ok(
+    SELLER_PAYMENT_METHOD_TYPES.some((t) => t.id === DEFAULT_PAYMENT_SETTINGS.type),
+    'default type must be a known seller payment method type'
+  );
+  assert.equal(DEFAULT_PAYMENT_SETTINGS.isActive, true);
+  assert.deepEqual(DEFAULT_PAYMENT_SETTINGS.details, {});
+  const fresh = defaultPaymentSettings({ details: { bankName: 'X' } });
+  assert.equal(fresh.details.bankName, 'X');
+  assert.notEqual(fresh.details, DEFAULT_PAYMENT_SETTINGS.details);
+});
+
 console.log('\nNOTIFY POLICY — cross-user notifications require a relationship');
 const { sanitizeNotificationPayload, canNotifyRecipient, shouldSendEventEmail, NotifyError } =
   await import('../src/utils/notifyPolicy.js');

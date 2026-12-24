@@ -1,6 +1,6 @@
 import { createDoc, getById, patchDoc, queryOnce, removeDoc } from './_base';
 import { where } from '../firebase/firestore';
-import { COLLECTIONS } from '../utils/constants';
+import { COLLECTIONS, DEFAULT_PAYMENT_SETTINGS } from '../utils/constants';
 import { apiFetch, canFallback } from './_api';
 
 const COL = COLLECTIONS.PAYMENT_METHODS;
@@ -27,14 +27,14 @@ export function getPaymentMethod(id) {
   return getById(COL, id);
 }
 
-export async function createPaymentMethod(businessId, ownerId, data) {
+export async function createPaymentMethod(businessId, ownerId, data = {}) {
   return createDoc(COL, {
     businessId,
     ownerId,
-    type: data.type,
-    label: data.label || '',
+    type: data.type || DEFAULT_PAYMENT_SETTINGS.type,
+    label: data.label || DEFAULT_PAYMENT_SETTINGS.label,
     details: data.details || {},
-    instructions: data.instructions || '',
+    instructions: data.instructions || DEFAULT_PAYMENT_SETTINGS.instructions,
     isActive: data.isActive !== false,
   });
 }

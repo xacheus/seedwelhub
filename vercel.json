@@ -6,6 +6,9 @@
   "functions": {
     "api/send-verification.js": {
       "maxDuration": 15
+    },
+    "api/send-reset-code.js": {
+      "maxDuration": 15
     }
   },
   "cleanUrls": true,

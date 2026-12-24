@@ -1,7 +1,8 @@
 // POST /api/send-reset-code
 //
 // Issues a fresh six-digit password-reset code and delivers it through Brevo.
-// This is the code-based password reset: no reset link is generated anywhere.
+// This endpoint is code-based; it never generates a reset link. If delivery is
+// unavailable the client can use Firebase's separate link-based fallback.
 // The code is generated server-side with a CSPRNG, stored only as a salted
 // HMAC hash (10-minute expiry, 5 attempts, 60-second resend cooldown, 5 codes
 // per 15 minutes), and is never logged or returned to the client — the
@@ -156,6 +157,13 @@ export default async function handler(request, response) {
     } catch (error) {
       if (error instanceof EmailDeliveryError) {
         const limited = error.status === 429;
+        // Keep the provider status/code in server logs so a deployment can be
+        // diagnosed without exposing the recipient, OTP, API key, or response
+        // body to the browser.
+        console.error('send-reset-code email delivery failed', {
+          code: error.code || 'delivery-failed',
+          status: error.status || null,
+        });
         sendJson(response, limited ? 429 : 502, {
           sent: false,
           error: limited ? 'rate-limited' : 'delivery-failed',

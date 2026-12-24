@@ -150,6 +150,29 @@ export const PAYMENT_METHODS = [
   { id: 'other', label: 'Other' },
 ];
 
+// Default settings for a seller payment method (see
+// src/pages/seller/PaymentSettingsTab.jsx and
+// src/services/sellerPaymentService.js). This is the single source of truth
+// for the shape of a `paymentMethods` document: a new method starts from
+// these values and the seller fills in the type-specific `details` fields
+// declared by SELLER_PAYMENT_METHOD_TYPES below. `details` is always a fresh
+// object per form — never share the frozen default.
+export const DEFAULT_PAYMENT_SETTINGS = Object.freeze({
+  type: 'bank_transfer',
+  label: '',
+  details: Object.freeze({}),
+  instructions: '',
+  isActive: true,
+});
+
+export function defaultPaymentSettings(overrides = {}) {
+  return {
+    ...DEFAULT_PAYMENT_SETTINGS,
+    ...overrides,
+    details: { ...(overrides.details || {}) },
+  };
+}
+
 export const DOCUMENT_TYPES = {
   QUOTATION: 'quotation',
   INVOICE: 'invoice',

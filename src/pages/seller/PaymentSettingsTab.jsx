@@ -13,6 +13,7 @@ import {
   setPaymentMethodActive,
 } from '../../services/sellerPaymentService';
 import {
+  DEFAULT_PAYMENT_SETTINGS,
   SELLER_PAYMENT_METHOD_TYPES,
   sellerPaymentMethodType,
 } from '../../utils/constants';
@@ -26,7 +27,8 @@ import Icon from '../../components/Icon';
 // the public business profile.
 // ---------------------------------------------------------------------------
 function emptyForm() {
-  return { type: 'bank_transfer', label: '', details: {}, instructions: '', isActive: true };
+  // Fresh `details` object per form so edits never mutate the shared default.
+  return { ...DEFAULT_PAYMENT_SETTINGS, details: {} };
 }
 
 export default function PaymentSettingsTab({ user, business }) {

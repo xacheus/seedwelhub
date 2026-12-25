@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   getCurrentUser,
   logout,
@@ -9,6 +9,7 @@ import {
 import { updateUser } from '../services/userService';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { queryValue } from '../utils/passwordReset';
 
 const OTP_LENGTH = 6;
 
@@ -29,9 +30,10 @@ function fallbackMask(email) {
 export default function VerifyEmailPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { showToast } = useToast();
-  const redirectTarget = searchParams.get('redirect') || '/dashboard';
+  // The query of this address, read from the address itself (see LoginPage).
+  const search = useLocation().search;
+  const redirectTarget = queryValue(search, 'redirect') || '/dashboard';
 
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''));
   const [verifying, setVerifying] = useState(false);
@@ -88,8 +90,8 @@ export default function VerifyEmailPage() {
     if (!user || verified || autoSendRef.current) return;
     autoSendRef.current = true;
     setMasked((value) => value || fallbackMask(user.email));
-    const failed = searchParams.get('emailSend') === 'failed';
-    const autostart = searchParams.get('autostart') === '1';
+    const failed = queryValue(search, 'emailSend') === 'failed';
+    const autostart = queryValue(search, 'autostart') === '1';
     if (failed) {
       setMessage({ type: 'info', text: 'We could not send the code automatically. Sending a new one…' });
       sendCode();
@@ -101,7 +103,7 @@ export default function VerifyEmailPage() {
         text: 'We have sent a six-digit verification code to your email address. Enter the code below to verify your account.',
       });
     }
-  }, [user, verified, searchParams, sendCode]);
+  }, [user, verified, search, sendCode]);
 
   const setDigit = (index, value) => {
     const digit = value.replace(/\D/g, '').slice(-1);
@@ -286,7 +288,7 @@ export default function VerifyEmailPage() {
         </button>
       </div>
 
-      {searchParams.get('optional') === '1' ? (
+      {queryValue(search, 'optional') === '1' ? (
         <div className="auth-card__alt">
           <button
             type="button"

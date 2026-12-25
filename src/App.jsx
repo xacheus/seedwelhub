@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Routes, Route, Navigate, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
+import { PublicOnly } from './components/auth/PublicOnly';
 import Spinner from './components/Spinner';
 import Icon from './components/Icon';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useAuth } from './contexts/AuthContext';
+import { authActionRouteFor, RESET_PASSWORD_PAGE, resetPasswordRouteFor } from './utils/passwordReset';
 import { APP_ORIGIN } from './utils/constants';
 
 // Page components are lazy-loaded so the initial JavaScript bundle only loads
@@ -32,6 +34,7 @@ const RequestQuotationPage = lazy(() => import('./pages/RequestQuotationPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const SellerOnboardingPage = lazy(() => import('./pages/SellerOnboardingPage'));
@@ -136,25 +139,43 @@ function RequireAdmin({ children }) {
   return children;
 }
 
-// Redirects logged-in users away from auth pages.
-function PublicOnly({ children }) {
-  const { user, loading } = useAuth();
-  if (loading) return <PageLoader />;
-  if (user) return <Navigate to="/" replace />;
-  return children;
+// Firebase's account mails can return the visitor to any path of this site —
+// or to "/" when the link was rewritten by a static host. Whichever screen it
+// is, a URL that carries a password-reset code is taken to the form that
+// redeems it, and the one-time code is never left sitting in the address bar.
+// A verify-email action link goes the same way, to the branded code screen.
+function AuthActionLinkRedirect() {
+  const location = useLocation();
+  // A reset link, aimed at any path of the site: the screen that redeems it.
+  if (resetPasswordRouteFor(location.pathname, location.search)) {
+    return <Navigate to={{ pathname: RESET_PASSWORD_PAGE, search: location.search }} replace />;
+  }
+  // Any other link from an account email (a verification link): its own
+  // screen, named by `authActionRouteFor`, with the code in the address.
+  const actionTarget = authActionRouteFor(location.search);
+  if (!actionTarget) return null;
+  const [pathname, search = ''] = actionTarget.split('?');
+  if (pathname === location.pathname && search === String(location.search || '').replace(/^\?/, '')) return null;
+  return <Navigate to={{ pathname, search: search ? '?' + search : '' }} replace />;
 }
 
 export default function App() {
   return (
     <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
+        <AuthActionLinkRedirect />
         <Routes>
           {/* Public-only auth screens */}
           <Route element={<AuthLayout />}>
             <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
             <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
             <Route path="/forgot-password" element={<PublicOnly><ForgotPasswordPage /></PublicOnly>} />
+            {/* Reached from inside the app (signed in) and from a verify-email action link */}
             <Route path="/verify-email" element={<VerifyEmailPage />} />
+            {/* Where a password-reset email lands: ?mode=resetPassword&oobCode=… —
+                deliberately NOT "public only", so a reset link works on a device
+                that is still signed in to the old password as well */}
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Route>
 
           {/* Main app layout */}

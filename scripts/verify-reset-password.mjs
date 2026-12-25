@@ -160,6 +160,12 @@ await check('reset screen keeps the code UI and has a separate link-sent state',
   assert.match(pageSource, /result\.status === 'link-sent'/);
   assert.match(pageSource, /Check your email/);
   assert.match(pageSource, /Send another link/);
+  // The screen never calls the Firebase link request itself. It sends a link in
+  // two ways only: by itself, through `sendLinkWhenCodeCouldNotBeSent`, when
+  // the code could not be mailed; and when the person presses the button that
+  // asks for one, through the app's one shared reset request.
+  assert.match(pageSource, /sendLinkWhenCodeCouldNotBeSent/);
+  assert.match(pageSource, /usePasswordReset\(/);
   assert.doesNotMatch(pageSource, /sendPasswordReset\(/);
   assert.doesNotMatch(pageSource, /alert\(/);
   assert.doesNotMatch(pageSource, /window\.open\(/);
@@ -171,11 +177,16 @@ await check('client posts code requests and isolates the Firebase link fallback'
   assert.match(authSource, /confirmPasswordReset/);
   assert.match(authSource, /postReset\('send-reset-code'/);
   assert.match(authSource, /confirm-reset/);
-  assert.match(authSource, /fallbackToLinkReset/);
   assert.match(authSource, /status: 'link-sent'/);
   assert.match(authSource, /response\.status === 429/);
-  // Firebase is only called by the fallback helper, not to complete a code.
-  assert.match(authSource, /await sendPasswordReset\(email\)/);
+  // The fallback is one named helper, `sendLinkWhenCodeCouldNotBeSent`, and
+  // Firebase's link request is only called by it, not to complete a code. It
+  // goes out quietly — a failure is said on the screen, not also in the
+  // console — and a refusal about the account is thrown as itself, so that no
+  // second request is made to find out whether the account exists.
+  assert.match(authSource, /export async function sendLinkWhenCodeCouldNotBeSent\(email, originalError\)/);
+  assert.match(authSource, /await sendPasswordReset\(email, \{ quiet: true \}\)/);
+  assert.match(authSource, /if \(isAccountRefusal\(linkError\)\) throw linkError;/);
 });
 
 await check('delivery failures have safe server-side diagnostics', () => {

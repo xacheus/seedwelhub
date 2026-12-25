@@ -67,9 +67,10 @@ encrypted secret store). They are read only by `/api/*`; they are **not**
 Optional public override: `VITE_VERIFICATION_API_URL` (only if the send API
 lives on a different host from the SPA).
 
-`VERIFICATION_CONTINUE_URL` is no longer used by verification (it remains
-available for any future link-based flows; password reset uses Firebase's own
-sender and settings).
+`VERIFICATION_CONTINUE_URL` is no longer used by verification. Password reset
+uses the Brevo code flow by default; if that endpoint returns `501` or `502`,
+the client can fall back to Firebase's own reset-link sender and settings.
+Verification never uses that fallback.
 
 ## Brevo setup
 
@@ -87,11 +88,22 @@ sender and settings).
 ## Firebase setup (still required)
 
 1. Enable **Email/Password** sign-in.
-2. Keep the Firebase templates configured — they still send password-reset
-   mail (Firebase links remain in use there). See `email-branding.md`.
+2. Keep the Firebase templates configured for the password-reset link fallback
+   and the Settings → password reset action. The primary forgot-password flow
+   uses Brevo codes. See `email-branding.md`.
 3. The verification flip uses the **Admin SDK** (`updateUser(uid, {
    emailVerified: true })`), so the service-account credential above must have
    Firebase Authentication edit rights (the default `firebase-admin` role does).
+
+## Password-reset delivery
+
+`POST /api/send-reset-code` issues and delivers the six-digit reset code through
+Brevo. The client falls back to Firebase's password-reset link only when that
+endpoint returns `501` (not configured) or `502` (delivery failed). It does not
+fall back for `429`, network failures, or other responses, avoiding duplicate
+emails. The fallback screen explicitly says a link was sent; it never asks the
+user for a code that was not issued. The Settings password-reset action continues
+to use Firebase's link flow directly.
 
 ## How to verify it end to end
 
@@ -144,8 +156,8 @@ key. Server logs record only a status/code.
 
 - No delivery webhooks/delivery records yet: "sent" means *Brevo accepted* the
   message, not that it was delivered or opened.
-- Password-reset mail still goes through Firebase's sender (Firebase action
-  links remain in use for that flow only).
+- Password-reset codes use Brevo first; Firebase links are used only by the
+  `501`/`502` client fallback and the Settings reset action.
 - The per-IP throttle is per serverless instance; the durable limits (cooldown,
   5/15 min) are enforced per account in Firestore.
 - Local `npm run dev` does not serve `/api`; use `vercel dev` to exercise the
@@ -156,5 +168,6 @@ key. Server logs record only a status/code.
 
 `npm run verify` runs `scripts/verify-otp.mjs` (generation, hashing, expiry,
 cooldown, rate limits, single-use + concurrency, account flip, template
-content, no-link guarantees, handler/screen/rules wiring) and the OTP sections
-of `scripts/verify-brevo.mjs`.
+content, no-link guarantees, handler/screen/rules wiring),
+`scripts/verify-reset-password.mjs` (reset template, fallback policy, client and
+server wiring), and the OTP sections of `scripts/verify-brevo.mjs`.

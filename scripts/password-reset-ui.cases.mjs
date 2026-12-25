@@ -28,6 +28,7 @@ import {
   RESET_KEPT_OTHER_SESSION_MESSAGE,
   resetPasswordRouteFor,
   authActionRouteFor,
+  describeRefusedResetCode,
 } from '../src/utils/passwordReset.js';
 import { NETWORK_GENERIC_MESSAGE, RESET_UNAVAILABLE_MESSAGE } from '../src/utils/authErrors.js';
 
@@ -126,6 +127,31 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
   const FORGOT_BUTTON = 'Send Reset Email';
   const sendButton = () => ui.findButton(SETTINGS_BUTTON) || ui.findButton(FORGOT_BUTTON);
   const sendButtonName = () => (ui.findButton(SETTINGS_BUTTON) ? SETTINGS_BUTTON : FORGOT_BUTTON);
+  // The forgot-password screen asks for a six-digit code first (see
+  // requestPasswordResetOtp in src/firebase/auth.js). These are its answers,
+  // as the real call gives them.
+  const CODE_BUTTON = 'Send six-digit code';
+  const LINK_INSTEAD = 'Email me a reset link instead';
+  const CODE_MAIL_UNAVAILABLE = 'The email service could not send the code. Please try again in a few minutes.';
+  const codeSentResult = (masked = 'c••••@example.com') => ({
+    status: 'sent',
+    via: 'brevo',
+    maskedEmail: masked,
+    expiresInSeconds: 600,
+    cooldownSeconds: 60,
+  });
+  const codeRefused = (code, message, extra = {}) => async () => {
+    throw Object.assign(new Error(message), { code }, extra);
+  };
+  const codeMailUnavailable = (notConfigured) =>
+    codeRefused(
+      notConfigured ? 'auth/otp-not-configured' : 'auth/delivery-failed',
+      notConfigured
+        ? 'Password reset email is not configured on the server. Please contact support.'
+        : CODE_MAIL_UNAVAILABLE,
+    );
+  const codeSends = () => stub.callsTo('requestPasswordResetOtp');
+  const codeConfirms = () => stub.callsTo('confirmPasswordReset');
 
   // Auth calls answer on a later turn, as they do over a real network. The
   // session stored on the device is the one a check signs in with, unless the
@@ -134,7 +160,12 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
   // keeps the request explicit in the checks that depend on it.)
   const authCall = (...names) => names.forEach((name) => stub.asyncNames.add(name));
   const quietDefaults = () => {
-    authCall('sendPasswordReset', 'signIn', 'createUser', 'requestVerificationOtp', 'verifyPasswordResetCode', 'completePasswordReset', 'logout');
+    authCall('sendPasswordReset', 'signIn', 'createUser', 'requestVerificationOtp', 'verifyPasswordResetCode', 'verifyResetCodeOfAnyMail', 'completePasswordReset', 'logout', 'requestPasswordResetOtp', 'confirmPasswordReset');
+    // The mail service sends a code when it is asked to, unless a check says
+    // otherwise. (The real call raises a bare error for an empty address; the
+    // screen never makes it for one, and neither do the checks.)
+    stub.when('requestPasswordResetOtp', async (address) => (String(address ?? '').trim() ? codeSentResult() : undefined));
+    stub.when('confirmPasswordReset', async () => ({ ok: true, reset: true }));
     stub.when('federatedProviderForEmail', async () => '');
     stub.when('getCurrentUser', () => stub.signedInAs || null);
     stub.when('waitForAuthReady', async () => stub.signedInAs || null);
@@ -165,22 +196,55 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
   const refuses = (code) => async () => {
     throw describe(code);
   };
+  // What the check of a link that was refused looks like when it reaches a
+  // screen. A refusal of the link (expired, used) is described by the rule
+  // the Firebase module uses for it (see `verifyResetCodeOfAnyMail` in
+  // src/firebase/auth.js): the words of that refusal. Any other failure is
+  // described like every reset failure. Either way the description travels on
+  // the error, so the screen never has to find words for a failure without one.
+  const LINK_REFUSALS = ['auth/expired-action-code', 'auth/invalid-action-code'];
+  const linkAnswer = (error, oobCode) => {
+    if (LINK_REFUSALS.includes(error?.code)) return describeRefusedResetCode(oobCode, error);
+    if (error?.passwordReset?.message) return error;
+    return Object.assign(error && typeof error === 'object' ? error : new Error(String(error)), {
+      passwordReset: describePasswordResetError(error),
+    });
+  };
   // The reset-password screen for a link from an email.
-  async function openResetLink({ code, user = null, verify, refused, refusedInAddress } = {}) {
+  // `codeMail` is the link from a mail that carries a six-digit code instead
+  // (see `sendPasswordResetByCode` in src/firebase/auth.js): it names the
+  // address the mail was sent to, or '' when it names none.
+  // `notedRefusal` is the person having got here because the link that was
+  // sent in place of a code had been refused by Firebase (see
+  // `noteRefusedLinkForCodeMail`): the word of the refusal, 'expired' or 'used'.
+  async function openResetLink({ code, user = null, verify, refused, refusedInAddress, codeMail, notedRefusal } = {}) {
     stub.reset();
     quietDefaults();
+    forgetFinishedReset();
+    if (notedRefusal) rulesNow.noteRefusedLinkForCodeMail(notedRefusal);
     stub.signedInAs = user || null;
     ui.auth.currentUser = user || null;
     // A refusal named in the address of the screen (`/reset-password?refused=used`,
     // see RESET_REFUSAL_PARAM): the link was refused before it got here, and
     // there is no code to ask Firebase about.
     const search =
-      refusedInAddress !== undefined
-        ? `?${RESET_REFUSAL_PARAM}=${refusedInAddress}`
-        : code === undefined
-          ? ''
-          : `?mode=resetPassword&oobCode=${code}`;
-    stub.when('verifyPasswordResetCode', verify || (refused ? refuses(refused) : async () => ADDRESS));
+      codeMail !== undefined
+        ? `?mode=resetCode${codeMail ? `&email=${encodeURIComponent(codeMail)}` : ''}`
+        : refusedInAddress !== undefined
+          ? `?${RESET_REFUSAL_PARAM}=${refusedInAddress}`
+          : code === undefined
+            ? ''
+            : `?mode=resetPassword&oobCode=${code}`;
+    // The check of the link answers as the app's Firebase module does: see
+    // `linkAnswer`.
+    const asked = verify || (refused ? refuses(refused) : async () => ADDRESS);
+    stub.when('verifyPasswordResetCode', async (oobCode) => {
+      try {
+        return await asked(oobCode);
+      } catch (error) {
+        throw linkAnswer(error, oobCode);
+      }
+    });
     // Firebase names the account a link was issued to when it vouches for the
     // link. The codes the checks open a link with were issued to the account
     // this device is signed in with, unless the check has already said whose
@@ -191,16 +255,31 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     // The link is checked with Firebase, and the device's own session read,
     // before the screen can say anything.
     await ui.until(
-      () => ui.has('Choose a new password') || (ui.has('This reset link cannot be used') && (ui.findButton('Email me a new reset link') || ui.findLink('Send me a new reset link'))),
+      () =>
+        ui.has('Choose a new password') ||
+        ui.has('Use the code in your email') ||
+        (ui.has('This reset link cannot be used') && (ui.findButton('Email me a new reset link') || ui.findLink('Send me a new reset link'))),
       () => `the link was never checked. ${ui.shown()}`,
     );
   }
-  async function openForgot(url = '/forgot-password') {
+  // The forgot-password screen begins on its code request. `withLink` opens
+  // its other half — the request for a link — the way a person gets there: by
+  // pressing the button that offers it.
+  async function openForgot(url = '/forgot-password', { withLink = false } = {}) {
     stub.reset();
     quietDefaults();
     stub.signedInAs = null;
     ui.auth.currentUser = null;
     await ui.mount({ element: h(ForgotPasswordPage), url, user: null });
+    if (withLink) await ui.click(LINK_INSTEAD);
+  }
+  // Ask the screen for a code the way a person does, and wait for its answer:
+  // the code was sent (the six boxes are there), or the screen says why not.
+  async function sendCodeFor(address) {
+    await ui.type('#fp-email', address);
+    await ui.submit();
+    await ui.until(() => !ui.findButton('Sending…') || ui.input('[aria-label="Digit 1 of 6"]', { optional: true }), () => 'the code request was never answered', { timeout: 1500 });
+    await ui.settle(5);
   }
   // `announced` is for a check that has only just made the announcement
   // itself (the check of a page that has just been loaded does, and is not
@@ -561,9 +640,37 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
   });
 
   /* ======================================================================== */
-  await group('FORGOT PASSWORD (signed out)', async () => {
-    await check('an empty or mistyped address is answered on the device and never sent', async () => {
+  await group('FORGOT PASSWORD (signed out): THE LINK', async () => {
+    // The forgot-password screen asks for a six-digit code first, and offers
+    // a link instead (see the group below). These are the checks of the link:
+    // each opens the screen's link half the way a person does — by pressing
+    // \"Email me a reset link instead\" — and then does what it always did.
+    await check('the screen offers the link beside the code, and its button opens the link request', async () => {
       await openForgot();
+      assert.ok(ui.has('Reset password with a code'), ui.shown());
+      assert.deepEqual(ui.buttons(), [CODE_BUTTON, LINK_INSTEAD], 'two ways to ask: a code, or a link instead');
+      assert.equal(sends().length, 0, 'nothing is sent just by opening the screen');
+      assert.equal(codeSends().length, 0);
+      await ui.click(LINK_INSTEAD);
+      assert.ok(ui.has('Reset your password'), ui.shown());
+      assert.ok(ui.has(`We'll send it a link for choosing a new password.`) || ui.has(`We’ll send it a link for choosing a new password.`), ui.shown());
+      assert.ok(ui.findButton(FORGOT_BUTTON), ui.shown());
+      assert.ok(ui.findButton('Send me a six-digit code instead'), ui.shown());
+      assert.ok(ui.has('For your privacy this page answers every request in the same words, whether or not an account exists for the address'), ui.shown());
+      assert.ok(ui.has('if nothing arrives, there may be no Seedwel Hub account registered with it'), ui.shown());
+      assert.equal(ui.findButton(FORGOT_BUTTON).disabled, false);
+      assert.equal(sends().length, 0, 'nothing is sent by opening it either');
+      // And back again, with the address that was typed still in the field.
+      await ui.type('#fp-email', ADDRESS);
+      await ui.click('Send me a six-digit code instead');
+      assert.ok(ui.has('Reset password with a code'), ui.shown());
+      assert.equal(ui.input('#fp-email').value, ADDRESS);
+      assert.equal(ui.alert(), '');
+      neverTheDeadEnd();
+    });
+
+    await check('an empty or mistyped address is answered on the device and never sent', async () => {
+      await openForgot('/forgot-password', { withLink: true });
       await ui.submit();
       assert.ok(ui.alert().includes('Please enter the email address linked to your account.'), ui.shown());
       await sendAddress('nope');
@@ -572,7 +679,7 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     });
 
     await check('a valid address sends exactly one request, trimmed and lower-cased, and names the destination', async () => {
-      await openForgot();
+      await openForgot('/forgot-password', { withLink: true });
       stub.when('sendPasswordReset', resolvesWith(sentResult('chanda@example.com')));
       await sendAddress('  Chanda@Example.com ');
       assert.equal(sends().length, 1, 'one tap, one request');
@@ -584,7 +691,7 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     });
 
     await check('an address with no account gets the same answer in the same words, and the page says why', async () => {
-      await openForgot();
+      await openForgot('/forgot-password', { withLink: true });
       assert.ok(ui.has('For your privacy this page answers every request in the same words, whether or not an account exists for the address'), ui.shown());
       assert.ok(ui.has('if nothing arrives, there may be no Seedwel Hub account registered with it'), ui.shown());
       // The answer is for whichever address was asked about, as Firebase's is.
@@ -599,7 +706,7 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     });
 
     await check('after a send the same address waits, but another address can be tried straight away', async () => {
-      await openForgot();
+      await openForgot('/forgot-password', { withLink: true });
       stub.when('sendPasswordReset', resolvesWith(sentResult('chanda@example.com')));
       await sendAddress('chanda@example.com');
       assert.ok(ui.has('Already sent. You can send another to this address in 60s.'), `the wait after a send is stated. ${ui.shown()}`);
@@ -623,7 +730,7 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     ];
     for (const [code, line] of forgotFailures) {
       await check(`a ${code} failure is explained in place, with a way to try again that works`, async () => {
-        await openForgot();
+        await openForgot('/forgot-password', { withLink: true });
         stub.when('sendPasswordReset', rejectsWith(describe(code)));
         await sendAddress('a@b.co');
         assert.ok(ui.alert().includes(line), ui.shown());
@@ -642,7 +749,7 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     }
 
     await check('the same failure twice in a row is reported twice', async () => {
-      await openForgot();
+      await openForgot('/forgot-password', { withLink: true });
       stub.when('sendPasswordReset', rejectsWith(describe('auth/network-request-failed')));
       await sendAddress('a@b.co');
       await ui.click('Try again');
@@ -651,7 +758,7 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
     });
 
     await check('a Google-only address is told so instead of being left waiting for a useless email', async () => {
-      await openForgot();
+      await openForgot('/forgot-password', { withLink: true });
       stub.when('sendPasswordReset', resolvesWith(sentResult('g@example.com')));
       stub.when('federatedProviderForEmail', async () => 'Google');
       await sendAddress('g@example.com');
@@ -660,13 +767,370 @@ export default async function passwordResetUiChecks({ ui, check, log }) {
       assert.equal(ui.alert(), '', 'this is information, not an error');
     });
 
-    await check('a failure of the "which provider" question does not turn a sent email into an error', async () => {
-      await openForgot();
+    await check('a failure of the \"which provider\" question does not turn a sent email into an error', async () => {
+      await openForgot('/forgot-password', { withLink: true });
       stub.when('sendPasswordReset', resolvesWith(sentResult('a@b.co')));
       stub.when('federatedProviderForEmail', rejectsWith(new Error('offline')));
       await sendAddress('a@b.co');
       assert.ok(ui.has('Password reset email sent to a@b.co'), ui.shown());
       assert.equal(ui.alert(), '');
+    });
+
+    await check('a link sent from the first screen is reported on the link screen, and one that failed stays there with its reason', async () => {
+      await openForgot();
+      assert.ok(ui.findButton(LINK_INSTEAD), ui.shown());
+      stub.when('sendPasswordReset', resolvesWith(sentResult(ADDRESS)));
+      await ui.type('#fp-email', ADDRESS);
+      await ui.click(LINK_INSTEAD);
+      assert.deepEqual(sends().map((call) => call.args[0]), [ADDRESS], 'one tap, one request');
+      assert.equal(codeSends().length, 0, 'a link was asked for, not a code');
+      assert.ok(ui.has(`Password reset email sent to ${ADDRESS}. Please check your inbox.`), ui.shown());
+      assert.equal(ui.input('#fp-email').value, ADDRESS, 'the address that was typed is still there');
+      assert.equal(ui.alert(), '');
+      // A link that could not be sent: the person stays where they were, with
+      // the reason, and a way to try again. No other screen is put in front
+      // of them.
+      await openForgot();
+      stub.when('sendPasswordReset', rejectsWith(describe('auth/network-request-failed')));
+      await ui.type('#fp-email', ADDRESS);
+      await ui.click(LINK_INSTEAD);
+      assert.equal(sends().length, 1);
+      assert.ok(ui.has('Reset password with a code'), ui.shown());
+      assert.ok(ui.alert().includes(NETWORK_GENERIC_MESSAGE), ui.shown());
+      assert.ok(ui.findButton('Try again'), `no way to try again. ${ui.shown()}`);
+      assert.ok(!ui.has('Password reset email sent to'));
+      neverTheDeadEnd();
+    });
+
+    await check('an address written into the address of the screen only fills the field in — nothing is sent to it by itself', async () => {
+      // The reset screen sends people here with the address their link was
+      // for. An address can be written into a link by anyone, so it is only
+      // ever a filled-in field: it is on the screen before anything is sent,
+      // and the request goes out when the person asks, for what they see.
+      await openForgot(`/forgot-password?email=${encodeURIComponent('  Chanda@Example.com ')}`);
+      assert.equal(ui.input('#fp-email').value, 'Chanda@Example.com');
+      assert.equal(stub.calls.length, 0, 'nothing is sent by opening the screen');
+      await ui.click(LINK_INSTEAD);
+      assert.equal(sends().length, 0);
+      stub.when('sendPasswordReset', async (address) => sentResult(address));
+      await ui.click(FORGOT_BUTTON);
+      assert.deepEqual(sends().map((call) => call.args[0]), ['Chanda@Example.com']);
+      // Something that is not an address fills nothing in, and is never shown.
+      for (const written of ['not-an-address', '%3Cscript%3E', `${ADDRESS}%20or%20someone.else@example.com`]) {
+        await openForgot(`/forgot-password?email=${written}`);
+        assert.equal(ui.input('#fp-email').value, '', `filled in from \"${written}\". ${ui.shown()}`);
+        assert.ok(!ui.has('someone.else@example.com') && !ui.has('<script>'), ui.shown());
+        assert.equal(stub.calls.length, 0);
+      }
+    });
+  });
+
+  /* ======================================================================== */
+  await group('FORGOT PASSWORD (signed out): THE SIX-DIGIT CODE', async () => {
+    // What the forgot-password screen has always been: a six-digit code by
+    // email, and the new password typed beside it. The checks of the link are
+    // in the group above.
+    const sixBoxes = () => ui.document.querySelectorAll('.otp-input').length;
+    const enterCode = async (digits) => {
+      for (let index = 0; index < 6; index += 1) await ui.type(`[aria-label="Digit ${index + 1} of 6"]`, digits[index]);
+    };
+    const chooseWithCode = async (password) => {
+      await ui.type('#fp-new-password', password);
+      await ui.type('#fp-confirm-password', password);
+      await ui.submit();
+    };
+    // From the code screen to the six boxes, for `address`.
+    async function codeWasSent(address = ADDRESS) {
+      await sendCodeFor(address);
+      assert.ok(ui.input('[aria-label="Digit 1 of 6"]'), `no boxes for the code. ${ui.shown()}`);
+    }
+
+    await check('the screen asks for a code, and an empty or mistyped address is answered on the device and never sent', async () => {
+      await openForgot();
+      assert.ok(ui.has('Reset password with a code'), ui.shown());
+      assert.ok(ui.has('Request a six-digit code by email, then choose a new password.'), ui.shown());
+      assert.ok(ui.has('we’ll send a secure reset link instead'), ui.shown());
+      assert.deepEqual(ui.buttons(), [CODE_BUTTON, LINK_INSTEAD]);
+      await ui.submit();
+      assert.ok(ui.has('Enter a valid email address.'), ui.shown());
+      await ui.type('#fp-email', 'nope');
+      await ui.click(CODE_BUTTON);
+      assert.ok(ui.has('Enter a valid email address.'), ui.shown());
+      await ui.type('#fp-email', 'two words@example.com');
+      await ui.click(CODE_BUTTON);
+      assert.ok(ui.has('Enter a valid email address.'), ui.shown());
+      assert.equal(stub.calls.length, 0, 'no request was made for any of them');
+      assert.equal(sends().length, 0);
+    });
+
+    await check('a valid address sends exactly one request for a code, trimmed, and the screen asks for the six digits', async () => {
+      await openForgot();
+      stub.when('requestPasswordResetOtp', async (address) => codeSentResult(`first-letter-${address.length}@example.com`));
+      await codeWasSent('  Chanda@Example.com  ');
+      assert.equal(codeSends().length, 1, 'one tap, one request');
+      assert.equal(codeSends()[0].args[0], 'Chanda@Example.com', 'trimmed, and otherwise as it was typed');
+      assert.equal(sends().length, 0, 'a code was asked for, not a link');
+      assert.equal(sixBoxes(), 6);
+      assert.ok(ui.has('We have sent a six-digit code to first-letter-18@example.com. Enter it below to choose a new password.'), ui.shown());
+      assert.ok(ui.has('Code sent to first-letter-18@example.com'), ui.shown());
+      assert.ok(ui.findButton('Set new password'), ui.shown());
+      assert.ok(ui.findButton('Resend code in 60s'), 'the wait before another code is stated');
+      assert.equal(ui.alert(), '');
+      assert.equal(stub.notifications.length, 0, 'the signed-out screen does not write to any account');
+      neverTheDeadEnd();
+    });
+
+    await check('while the code request is in flight the button cannot be pressed a second time', async () => {
+      await openForgot();
+      const release = stub.hold('requestPasswordResetOtp');
+      await ui.type('#fp-email', ADDRESS);
+      await ui.submit();
+      assert.ok(ui.findButton('Sending…'), `no busy button. ${ui.shown()}`);
+      assert.equal(ui.findButton('Sending…').disabled, true);
+      assert.equal(ui.findButton(LINK_INSTEAD).disabled, true, 'nor can a link be asked for at the same moment');
+      assert.ok(ui.has('Sending your reset email…'), ui.shown());
+      await ui.click('Sending…', { force: true });
+      assert.equal(codeSends().length, 1, 'a second tap during the request sends nothing');
+      assert.equal(sends().length, 0);
+      await ui.act(async () => {
+        release(codeSentResult());
+      });
+      await ui.until(() => ui.input('[aria-label="Digit 1 of 6"]'), () => `the answer was never shown. ${ui.shown()}`, { timeout: 1500 });
+      assert.equal(sixBoxes(), 6);
+    });
+
+    await check('the new password is checked on the device first, and only then is the code sent once with it', async () => {
+      await openForgot();
+      await codeWasSent();
+      await enterCode('123456');
+      await ui.type('#fp-new-password', 'short');
+      await ui.type('#fp-confirm-password', 'short');
+      assert.equal(ui.findButton('Set new password').disabled, false);
+      await ui.submit();
+      assert.ok(ui.has('Your password must be at least 6 characters long.'), ui.shown());
+      await chooseWithCode('first-secret-1');
+      await ui.type('#fp-confirm-password', 'second-secret-2');
+      await ui.submit();
+      assert.ok(ui.has('The passwords you entered do not match.'), ui.shown());
+      assert.equal(codeConfirms().length, 0, 'nothing was sent for either');
+      // Six digits, a password that is long enough, and the same twice: one
+      // request, with the address the code was sent for.
+      stub.when('confirmPasswordReset', async () => ({ ok: true, reset: true }));
+      await ui.type('#fp-confirm-password', NEW_PASSWORD);
+      await ui.submit();
+      assert.equal(codeConfirms().length, 1, 'one tap, one request');
+      assert.deepEqual(codeConfirms()[0].args[0], { email: ADDRESS, code: '123456', password: NEW_PASSWORD });
+      assert.ok(ui.has('Your password has been reset. You can now sign in with your new password.'), ui.shown());
+      assert.ok(ui.has('Your password has been updated. Sign in with your new password to continue.'), ui.shown());
+      const back = ui.findLink('Back to sign in');
+      assert.ok(back, JSON.stringify(ui.links()));
+      assert.equal(back.getAttribute('href'), '/login');
+      assert.equal(ui.alert(), '');
+      assert.equal(sends().length, 0, 'a code reset sends no link');
+    });
+
+    await check('a wrong or expired code is explained in place, with the attempts that are left, and the form is ready to try again', async () => {
+      const refusals = [
+        ['invalid-code', 'That code is not correct. Check the email and try again.', 3],
+        ['code-expired', 'That code has expired. Press Resend Code to get a new one.', undefined],
+        ['too-many-attempts', 'Too many incorrect attempts. Press Resend Code to get a new code.', 0],
+        ['reset-not-completed', 'The reset could not be completed. Press Resend Code and try again.', undefined],
+        ['a-refusal-this-app-has-never-met', 'Could not reset the password. Please try again.', undefined],
+      ];
+      for (const [code, sentence, attemptsLeft] of refusals) {
+        await openForgot();
+        await codeWasSent();
+        const message = sentence;
+        stub.when('confirmPasswordReset', codeRefused(code, message, attemptsLeft === undefined ? {} : { attemptsLeft }));
+        await enterCode('999999');
+        await chooseWithCode(NEW_PASSWORD);
+        const left = attemptsLeft === undefined ? '' : ` ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left.`;
+        assert.ok(ui.has(`${sentence}${left}`), `${code}: ${ui.shown()}`);
+        assert.ok(!NO_LEAK.test(ui.text()), `a raw code leaked on screen: ${ui.text()}`);
+        assert.ok(ui.input('[aria-label="Digit 1 of 6"]'), `${code}: the boxes are still there to try again in. ${ui.shown()}`);
+        assert.equal(ui.input('#fp-new-password').value, '', 'the password fields are cleared for the next try');
+        assert.ok(!ui.has('Your password has been reset'), 'a refusal is never reported as a success');
+        neverTheDeadEnd();
+      }
+    });
+
+    await check('\"Resend Code\" asks for one more code, once, and a tap during the wait sends nothing', async () => {
+      await openForgot();
+      await codeWasSent();
+      const wait = ui.findButton('Resend code in 60s');
+      assert.ok(wait, ui.shown());
+      assert.equal(wait.disabled, true, 'no second code while the first is fresh');
+      await ui.click(wait, { force: true });
+      assert.equal(codeSends().length, 1, 'a tap during the wait sends nothing');
+      // The wait is over (the screen counts it down a second at a time; the
+      // check lets the clock run its course).
+      await ui.until(() => ui.findButton('Resend Code'), () => `the wait never ended. ${ui.shown()}`, { timeout: 70000, step: 250 });
+      await enterCode('111111');
+      stub.when('requestPasswordResetOtp', async (address) => codeSentResult('c••••@example.com'));
+      await ui.click('Resend Code');
+      assert.deepEqual(codeSends().map((call) => call.args[0]), [ADDRESS, ADDRESS], 'the same address, once more');
+      assert.equal(ui.input('[aria-label="Digit 1 of 6"]').value, '', 'the boxes are emptied for the new code');
+      assert.ok(ui.findButton('Resend code in 60s'), 'and the wait begins again');
+    });
+
+    await check('a code that could not be asked for is explained in plain words, in place, with no dead end', async () => {
+      const failures = [
+        ['auth/network-failed', 'Could not reach the password reset service. Check your connection and try again.'],
+        ['auth/too-many-requests', 'Too many code requests. Please wait before requesting another code.'],
+        ['auth/reset-send-failed', 'Could not send the reset code. Please try again.'],
+      ];
+      for (const [code, sentence] of failures) {
+        await openForgot();
+        stub.when('requestPasswordResetOtp', codeRefused(code, sentence, code === 'auth/too-many-requests' ? { retryIn: 45 } : {}));
+        await ui.type('#fp-email', ADDRESS);
+        await ui.click(CODE_BUTTON);
+        assert.ok(ui.has(sentence), `${code}: ${ui.shown()}`);
+        assert.ok(!NO_LEAK.test(ui.text()), `a raw code leaked on screen: ${ui.text()}`);
+        assert.ok(ui.has('Reset password with a code'), 'the person stays where they were, with the address they typed');
+        assert.equal(ui.input('#fp-email').value, ADDRESS);
+        assert.equal(sends().length, 0, `${code}: a second email is not sent for this`);
+        assert.ok(!ui.input('[aria-label="Digit 1 of 6"]'), 'no boxes for a code that was never sent');
+        assert.ok(ui.findButton(LINK_INSTEAD), 'and the other way to a reset is still offered');
+        neverTheDeadEnd();
+      }
+    });
+
+    await check('too many code requests: the wait the server asked for is stated, and a tap during it sends nothing', async () => {
+      await openForgot();
+      stub.when('requestPasswordResetOtp', codeRefused('auth/too-many-requests', 'Too many code requests. Please wait before requesting another code.', { retryIn: 45 }));
+      await ui.type('#fp-email', ADDRESS);
+      await ui.click(CODE_BUTTON);
+      assert.ok(ui.has('Too many code requests.'), ui.shown());
+      assert.equal(ui.findButton(CODE_BUTTON).disabled, false, 'the button is not locked: a tap says how long is left');
+      stub.when('requestPasswordResetOtp', async () => codeSentResult());
+      await ui.click(CODE_BUTTON);
+      assert.ok(ui.has('Too many code requests.'), ui.shown());
+      assert.equal(codeSends().length, 1, 'a tap during the wait sends nothing');
+      assert.ok(!ui.input('[aria-label="Digit 1 of 6"]'), 'and shows no boxes');
+    });
+
+    // When the mail service cannot send the code itself — it is not configured
+    // on the server, or it could not deliver — the same request goes out as a
+    // link from Firebase, by itself. Four things can come of that, and the
+    // screen says each in its own words.
+    await check('a code that cannot be delivered: a link is sent instead by itself, and the screen says so and asks for no code', async () => {
+      for (const notConfigured of [true, false]) {
+        await openForgot();
+        stub.when('requestPasswordResetOtp', codeMailUnavailable(notConfigured));
+        stub.when('sendLinkWhenCodeCouldNotBeSent', async (address) => ({ status: 'link-sent', via: 'firebase', maskedEmail: 'a••••@b.co', expiresInSeconds: 0, cooldownSeconds: 60 }));
+        await ui.type('#fp-email', ADDRESS);
+        await ui.click(CODE_BUTTON);
+        assert.equal(codeSends().length, 1);
+        assert.deepEqual(stub.callsTo('sendLinkWhenCodeCouldNotBeSent').map((call) => call.args[0]), [ADDRESS]);
+        assert.ok(ui.has('Check your email'), ui.shown());
+        assert.ok(ui.has('We sent a password reset link to a••••@b.co. Open the link to choose a new password.'), ui.shown());
+        assert.ok(ui.findButton('Send another link in 60s'), 'and when another may be asked for');
+        assert.ok(!ui.input('[aria-label="Digit 1 of 6"]'), 'no boxes for a code that was never issued');
+        assert.ok(!ui.has('six-digit code to'), ui.shown());
+        assert.equal(ui.alert(), '');
+        assert.equal(sends().length, 0, 'the link went out through the one request for that, and not twice');
+        neverTheDeadEnd();
+      }
+    });
+
+    await check('a code that cannot be delivered, and a link that cannot be sent either: both reasons are on the screen, and there is a way on', async () => {
+      for (const notConfigured of [true, false]) {
+        await openForgot();
+        stub.when('requestPasswordResetOtp', codeMailUnavailable(notConfigured));
+        stub.when('sendLinkWhenCodeCouldNotBeSent', codeMailUnavailable(notConfigured));
+        stub.when('sendPasswordReset', rejectsWith(describe('auth/network-request-failed')));
+        await ui.type('#fp-email', ADDRESS);
+        await ui.click(CODE_BUTTON);
+        const said = notConfigured
+          ? 'Password reset email is not configured on the server. Please contact support.'
+          : CODE_MAIL_UNAVAILABLE;
+        assert.ok(ui.has(said), `the reason the code could not be sent. ${ui.shown()}`);
+        assert.ok(ui.alert().includes(NETWORK_GENERIC_MESSAGE), `the reason the link could not be sent either. ${ui.shown()}`);
+        assert.ok(ui.findButton('Try again'), `no way to try again. ${ui.shown()}`);
+        assert.equal(ui.findButton('Try again').disabled, false);
+        assert.equal(ui.input('#fp-email').value, ADDRESS, 'the address is still there');
+        assert.ok(!NO_LEAK.test(ui.text()), `a raw code leaked on screen: ${ui.text()}`);
+        assert.ok(!ui.input('[aria-label="Digit 1 of 6"]'));
+        neverTheDeadEnd();
+        // The way on works: the link is asked for once more, and this time it goes.
+        stub.when('sendPasswordReset', async (address) => sentResult(address));
+        await ui.click('Try again');
+        assert.equal(sends().length, 2);
+        assert.ok(ui.has(`Password reset email sent to ${ADDRESS}. Please check your inbox.`), ui.shown());
+        assert.equal(ui.alert(), '');
+      }
+    });
+
+    await check('a code that cannot be delivered, and a link that goes out through the reset request: the usual notice, once', async () => {
+      await openForgot();
+      stub.when('requestPasswordResetOtp', codeMailUnavailable(false));
+      stub.when('sendLinkWhenCodeCouldNotBeSent', codeMailUnavailable(false));
+      stub.when('sendPasswordReset', async (address) => sentResult(address));
+      await ui.type('#fp-email', ADDRESS);
+      await ui.click(CODE_BUTTON);
+      assert.deepEqual(sends().map((call) => call.args[0]), [ADDRESS], 'one request for the link');
+      assert.ok(ui.has(`Password reset email sent to ${ADDRESS}. Please check your inbox.`), ui.shown());
+      assert.ok(ui.has(PASSWORD_RESET_SPAM_HINT), ui.shown());
+      assert.ok(!ui.has(CODE_MAIL_UNAVAILABLE), `the reason for the code has made way for the email that went out. ${ui.shown()}`);
+      assert.equal(ui.alert(), '');
+      assert.ok(ui.findButton(FORGOT_BUTTON), 'the screen of the reset link, where another can be asked for');
+      neverTheDeadEnd();
+    });
+
+    await check('a code that cannot be delivered to an address Firebase will not mail: the person is told which, and is not sent a useless email', async () => {
+      const refusals = [
+        ['auth/invalid-email', 'Please enter a valid email address and try again.'],
+        ['auth/user-not-found', 'No account was found with this email address. Check the address you registered with.'],
+        ['auth/no-password-credential', 'This account signs in with a linked provider, so there is no password to reset.'],
+        ['auth/operation-not-allowed', 'Password reset email is temporarily unavailable. Please try again later or contact support.'],
+      ];
+      for (const [code, sentence] of refusals) {
+        await openForgot();
+        stub.when('requestPasswordResetOtp', codeMailUnavailable(true));
+        stub.when('sendLinkWhenCodeCouldNotBeSent', refuses(code));
+        stub.when('sendPasswordReset', async (address) => sentResult(address));
+        await ui.type('#fp-email', ADDRESS);
+        await ui.click(CODE_BUTTON);
+        assert.ok(ui.has(sentence), `${code}: ${ui.shown()}`);
+        assert.equal(sends().length, 0, `${code}: nothing more was sent`);
+        assert.ok(!ui.has('Password reset email sent to'), ui.shown());
+        assert.ok(!NO_LEAK.test(ui.text()), `a raw code leaked on screen: ${ui.text()}`);
+        assert.ok(ui.has('Reset password with a code'), 'the person stays where they were, with the address they typed');
+        assert.equal(ui.input('#fp-email').value, ADDRESS);
+        assert.ok(ui.findButton(CODE_BUTTON), 'and can try again');
+        neverTheDeadEnd();
+      }
+    });
+
+    await check('an unexpected failure of the code request is answered in words, not a blank screen', async () => {
+      await openForgot();
+      stub.when('requestPasswordResetOtp', rejectsWith(new Error('boom: internal detail')));
+      await ui.type('#fp-email', ADDRESS);
+      await ui.click(CODE_BUTTON);
+      assert.ok(ui.has('Could not send the reset email. Please try again in a few minutes.'), ui.shown());
+      assert.ok(!ui.has('boom'), 'the internal message is not shown');
+      assert.ok(!ui.input('[aria-label="Digit 1 of 6"]'));
+      neverTheDeadEnd();
+    });
+
+    await check('a finished code reset is announced for the log-in screen, once, in the same words as a link reset', async () => {
+      await openForgot();
+      assert.equal(announcedInThisPage(), false);
+      await codeWasSent();
+      await enterCode('246810');
+      await chooseWithCode(NEW_PASSWORD);
+      assert.ok(ui.has('Your password has been reset. You can now sign in with your new password.'), ui.shown());
+      assert.equal(announcedInThisPage(), true, 'announced in this page');
+      assert.equal(rulesNow.takeFinishedResetMessage(), PASSWORD_RESET_DONE_MESSAGE);
+      assert.equal(announcedInThisPage(), false, 'and read once');
+      // A refused code announces nothing.
+      await openForgot();
+      await codeWasSent();
+      stub.when('confirmPasswordReset', codeRefused('invalid-code', 'That code is not correct. Check the email and try again.'));
+      await enterCode('000000');
+      await chooseWithCode(NEW_PASSWORD);
+      assert.equal(announcedInThisPage(), false);
+      assert.equal(rulesNow.takeFinishedResetMessage(), '');
     });
   });
 

@@ -18,11 +18,22 @@
 // The last resort, for a failure that carried no code at all. Kept as it was
 // so callers that compare against it still work.
 export const GENERIC_AUTH_MESSAGE = 'Something went wrong. Please try again.';
+// What every device says when a request for a password reset failed and
+// carried no sentence of its own that a person can read (see the
+// forgot-password screen): plain words, and when to try again.
+export const RESET_TRY_AGAIN_MESSAGE = 'Could not send the reset email. Please try again in a few minutes.';
 // The password-reset email could not be sent. This is the safe line for the
 // reset screens themselves; every failure is additionally classified by
 // `src/utils/passwordReset.js`, which says more about each cause.
 export const RESET_UNAVAILABLE_MESSAGE =
   'The reset email could not be sent right now. Please try again in a moment.';
+// What every device says when the mail service could not send the six-digit
+// reset code (not configured, or could not deliver). Kept here, and not only
+// in the Firebase module, because the reset screen says the same sentence to
+// a person whose link was sent in its place and has since been refused (see
+// `ResetPasswordPage`).
+export const RESET_CODE_MAIL_UNAVAILABLE_MESSAGE =
+  'The email service could not send the code. Please try again in a few minutes.';
 // Shown when Firebase answers with a code this app has not met before. It is
 // plain language and tells the person what to do next, so a new code can
 // never put the dead-end line back in front of a user — which is exactly how
@@ -377,7 +388,9 @@ export function describeAuthError(error, context = {}) {
     // Firebase error is diagnosable instead of ending at "Something went wrong."
     hint = rawCode
       ? `Unmapped Firebase Auth error "${rawCode}". Check the Auth configuration for project ${context.projectId || '(unknown project)'}.`
-      : `No Firebase error code was provided (${error?.message || 'unknown error'}). Check the Auth configuration for project ${context.projectId || '(unknown project)'}.`;
+      : error?.notAnError
+        ? `The failure carried no error at all (${error.notAnErrorValue === 'undefined' ? 'nothing was thrown' : `a value of type ${error.notAnErrorValue}`}). Check the Auth configuration for project ${context.projectId || '(unknown project)'}.`
+        : `No Firebase error code was provided (${error?.message || 'unknown error'}). Check the Auth configuration for project ${context.projectId || '(unknown project)'}.`;
   }
 
   return { code: rawCode || null, kind, message, hint };

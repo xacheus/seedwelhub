@@ -29,6 +29,10 @@
 //     happened and what to do next; the raw code is kept for diagnostics.
 //   * A link that Firebase sends back to the app is always taken to the one
 //     screen that redeems its code, whatever path it arrived on.
+//   * The six-digit code of the forgot-password form shares the rest of the
+//     flow: the same way into the app for a link (`RESET_CODE_LINK_MODE`), the
+//     same sentence once the password is saved, announced once and never by
+//     anything in an address (`announcePasswordResetByCode`).
 
 import { APP_ORIGIN } from './constants.js';
 import { describeAuthError, NETWORK_GENERIC_MESSAGE, RESET_UNAVAILABLE_MESSAGE } from './authErrors.js';
@@ -57,6 +61,15 @@ export const RESET_COMPLETE_VALUE = 'complete';
 // written back in Firebase's own spelling: one canonical address for one link.
 const RESET_MODE = 'resetpassword';
 const VERIFY_EMAIL_MODE = 'verifyemail';
+
+/**
+ * The value of `mode` in the link of a reset mail that carries a six-digit
+ * code instead of a one-time code for the reset screen (the code flow, see
+ * `sendLinkWhenCodeCouldNotBeSent` in src/firebase/auth.js). Such a link
+ * brings the person to the reset screen, which tells them where their code is
+ * used. Nothing in it can make the screen send an email.
+ */
+export const RESET_CODE_LINK_MODE = 'resetCode';
 
 /** The query values Firebase appends when it sends a visitor back to us. */
 export const RESET_ACTION_PARAMS = Object.freeze({ mode: 'resetPassword', code: 'oobCode' });
@@ -174,6 +187,7 @@ export function announcePasswordResetDone({ keptOtherSession = false } = {}, now
     sentence: keptOtherSession ? RESET_KEPT_OTHER_SESSION_MESSAGE : PASSWORD_RESET_DONE_MESSAGE,
     at: Number(now) || 0,
   };
+  finishedCodeReset = false;
   return finishedReset.sentence;
 }
 
@@ -227,12 +241,21 @@ function noteHowPageWasOpened({ newPage = false } = {}) {
  * RESET_DONE_NOTICE_MS ago, it was announced at a time later than `now`, or
  * the page was come by by a load or a reload (`newPage`, or the browser's own
  * word — see openedByReload; the confirmation belongs to the page in which
- * the password was saved). Reading uses it up.
+ * the password was saved). Reading uses it up. A password that was saved with
+ * a six-digit code in this page is announced the same way, and comes to the
+ * same sentence.
  */
 export function takeFinishedResetMessage({ now = Date.now(), newPage = false } = {}) {
   const pending = finishedReset;
   finishedReset = null;
-  if (!pending || noteHowPageWasOpened({ newPage }) || announcedInOtherPage()) return '';
+  const reloaded = noteHowPageWasOpened({ newPage });
+  const otherPage = announcedInOtherPage();
+  if (!pending && codeResetIsWaitingToBeRead({ now, newPage })) {
+    // The password was saved with a six-digit code: the same sentence.
+    finishedCodeReset = false;
+    return reloaded || otherPage ? '' : PASSWORD_RESET_DONE_MESSAGE;
+  }
+  if (!pending || reloaded || otherPage) return '';
   const age = Number(now) - pending.at;
   if (!(age >= 0) || age > RESET_DONE_NOTICE_MS) return '';
   return pending.sentence;
@@ -267,7 +290,10 @@ export function hasFinishedReset({ now = Date.now(), newPage = false } = {}) {
  * router and the log-in screen follow the same one:
  *
  *   * Nobody is signed in yet (the session is still being looked for, or
- *     there is none): stay.
+ *     there is none): stay. The session still being looked for (null) counts
+ *     as not signed in: the guard in front of these screens waits for it, and
+ *     a screen that did not would let a visitor who is signed in see the form
+ *     for a moment before being sent home.
  *   * A reset was just finished in this page and its confirmation has not
  *     been shown yet — on this very device, which stays signed in to a
  *     different account: stay, so that the person can read it.
@@ -276,16 +302,55 @@ export function hasFinishedReset({ now = Date.now(), newPage = false } = {}) {
  *     The old word is cleaned off the address first (withoutResetCompletion),
  *     and only then is the device sent home.
  *
- * @param {boolean} signedIn whether this device holds a session
+ * @param {boolean|null} signedIn whether this device holds a session; null
+ *        while that is not known yet
  */
 export function publicScreenRedirect(signedIn) {
-  if (!signedIn) return '';
+  if (signedIn !== true) return '';
   return hasFinishedReset() ? '' : '/';
+}
+
+/**
+ * The sentence of a reset that was finished with a six-digit code in this
+ * page (the forgot-password form, see `announcePasswordResetByCode`) is the
+ * one above, and is announced the same way: once, in the page it happened
+ * in, for a short while, and never in a page that was come by by a load or a
+ * reload.
+ */
+let finishedCodeReset = false;
+let codeResetAnnouncedAt = 0;
+
+/**
+ * Note that a new password was just saved on this device with a six-digit
+ * code. The log-in screen says so once, in the same words as after a link
+ * reset (PASSWORD_RESET_DONE_MESSAGE) — it cannot tell the two apart, and
+ * does not need to.
+ */
+export function announcePasswordResetByCode(now = Date.now()) {
+  finishedReset = null;
+  finishedCodeReset = true;
+  codeResetAnnouncedAt = Number(now) || 0;
+  return PASSWORD_RESET_DONE_MESSAGE;
+}
+
+// Whether a code reset was announced in this page and has not been read yet.
+function codeResetIsWaitingToBeRead({ now, newPage }) {
+  if (!finishedCodeReset) return false;
+  // An announcement is not kept for ever, and not for a page that has just
+  // been loaded (see takeFinishedResetMessage).
+  const reloaded = newPage || cameByReload === true;
+  const age = Number(now) - codeResetAnnouncedAt;
+  if (reloaded || announcedInOtherPage() || !(age >= 0) || age > RESET_DONE_NOTICE_MS) {
+    finishedCodeReset = false;
+    return false;
+  }
+  return true;
 }
 
 /** Forget an announced confirmation. */
 export function forgetFinishedReset() {
   finishedReset = null;
+  finishedCodeReset = false;
   cameByReload = null;
 }
 
@@ -340,10 +405,16 @@ export function resetPasswordRouteFor(pathname, search) {
  *
  *   ?mode=resetPassword&oobCode=…  → the form that chooses a new password
  *   ?mode=verifyEmail&oobCode=…    → the branded six-digit verification screen
+ *   ?mode=resetCode&oobCode=…      → the reset screen, which says that the
+ *                                    six-digit code of the mail is typed on
+ *                                    the forgot-password screen
  *
  * The one-time code travels with the route, trimmed, and nothing else in the
  * query does. The page that redeems a code needs it; a route without it would
- * open the screen with nothing to do.
+ * open the screen with nothing to do. The link of a code mail carries a code
+ * that the reset screen does not redeem; it is carried so that the link looks
+ * like every other link in the address bar, and the screen looks at no more
+ * than its mode.
  */
 export function authActionRouteFor(search) {
   try {
@@ -357,6 +428,14 @@ export function authActionRouteFor(search) {
     }
     if (mode === VERIFY_EMAIL_MODE) {
       return VERIFY_EMAIL_PAGE + '?' + queryString([['mode', VERIFY_EMAIL_ACTION_PARAMS.mode], [VERIFY_EMAIL_ACTION_PARAMS.code, code]]);
+    }
+    if (mode === RESET_CODE_LINK_MODE.toLowerCase()) {
+      // A link of a code mail whose code has already been refused (see
+      // resetLinkScreenForRefusedCode): the refusal is named, and the screen
+      // answers it on the device, in the words every refused link gets.
+      const named = queryValue(search, RESET_REFUSAL_PARAM).trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(REFUSAL_WORDS_IN_ADDRESS, named)) return resetPageWithRefusal(named);
+      return RESET_PASSWORD_PAGE + '?' + queryString([['mode', RESET_CODE_LINK_MODE], [RESET_ACTION_PARAMS.code, code]]);
     }
     return '';
   } catch {
@@ -438,6 +517,8 @@ export function isPlausibleEmail(value) {
  *         | { ok: false, code: 'auth/invalid-email', error: Error }}
  */
 export function buildPasswordResetRequest(email, options = {}) {
+  // The address is trimmed and lower-cased, so the same account is asked for
+  // however it was typed. Nothing here looks at the device or the host.
   const normalized = String(email ?? '').trim().toLowerCase();
   if (!isPlausibleEmail(normalized)) {
     const error = new Error('A valid email address is required.');
@@ -583,9 +664,9 @@ const REFUSED_ACTION_CODES = new Set(['auth/invalid-action-code', 'auth/expired-
  */
 export const RESET_REFUSAL_PARAM = 'refused';
 
-// The two refusals by the word that names them in an address (see
-// RESET_REFUSAL_PARAM). Each maps to the code whose plain words the screen
-// shows for it.
+// The two words by which an address may name a refusal of a link (see
+// RESET_REFUSAL_PARAM and resetPageWithRefusal). The two Firebase gives for a
+// link it will not have, and no others.
 const REFUSAL_WORDS_IN_ADDRESS = Object.freeze({
   expired: 'auth/expired-action-code',
   used: 'auth/invalid-action-code',
@@ -668,8 +749,85 @@ export function resetPageWithAddress(email) {
 export function linkRefusalFromAddress(search) {
   const word = queryValue(search, RESET_REFUSAL_PARAM).trim().toLowerCase();
   if (!Object.prototype.hasOwnProperty.call(REFUSAL_WORDS_IN_ADDRESS, word)) return null;
-  const code = REFUSAL_WORDS_IN_ADDRESS[word];
-  return describePasswordResetError(Object.assign(new Error('The reset link cannot be used.'), { code }));
+  return describeRefusedActionLink(REFUSAL_WORDS_IN_ADDRESS[word]);
+}
+
+/**
+ * Firebase's refusal of a reset link — it has expired; it was used already or
+ * is not valid — as the described failure a screen shows: the plain words of
+ * that refusal, and what to do next. `code` is the code of the refusal. The
+ * same description whatever brought the refusal about: the answer of Firebase
+ * itself, a word this app wrote into an address, or the refusal of a link
+ * that was sent in place of a six-digit code. Any other code is described
+ * like any other failure (describePasswordResetError). Never throws.
+ */
+export function describeRefusedActionLink(code) {
+  const refusal = Object.prototype.hasOwnProperty.call(RESET_ERROR_MESSAGES, String(code || ''))
+    ? String(code)
+    : 'auth/invalid-action-code';
+  const info = describePasswordResetError(Object.assign(new Error('The reset link cannot be used.'), { code: refusal }));
+  // The description of a refused link: its code is there as a fact about the
+  // answer, so a screen knows it is a refusal of the link and no other failure.
+  return { ...info, code: refusal };
+}
+
+/**
+ * The address of the reset screen for a refusal named by `word` — the link
+ * that came by itself when a six-digit code could not be mailed, or a code
+ * that Firebase itself will not have (see `resetLinkScreenForRefusedCode`).
+ * The screen answers it in the words of Firebase's own refusal. Anything but
+ * a refusal this app knows is answered as a link that was used already or is
+ * not valid, which is true of every code that was refused. Never throws.
+ */
+export function resetPageWithRefusal(word) {
+  const named = String(word ?? '').trim().toLowerCase();
+  const refusal = Object.prototype.hasOwnProperty.call(REFUSAL_WORDS_IN_ADDRESS, named) ? named : 'used';
+  return `${RESET_PASSWORD_PAGE}?${queryString([[RESET_REFUSAL_PARAM, refusal]])}`;
+}
+
+/**
+ * The address of the reset screen for the code in `oobCode`, whose check with
+ * Firebase has just failed. A refusal of the link itself — it has expired; it
+ * was used already or is not valid — is carried to the screen in the address,
+ * because the screen is the one place that answers an unusable link, in the
+ * same words on every device and whether or not anybody is signed in. Any
+ * other failure (no network, a project that could not be reached) is about
+ * the check and not about the link, so nothing is carried and '' is returned:
+ * the link may well be good, and the caller says so in place.
+ *
+ * The same holds for the one-time code of a link that came by itself because
+ * a six-digit code could not be mailed (see `sendLinkWhenCodeCouldNotBeSent`
+ * in src/firebase/auth.js): it is checked where it is opened, and when it is
+ * refused the person is taken to the reset screen, which answers an unusable
+ * link in the words every device gets for it. Never throws.
+ */
+export function resetLinkScreenForRefusedCode(oobCode, error) {
+  try {
+    if (!isRefusedActionLink(error)) return '';
+    const code = String(error?.code || error?.passwordReset?.code || '');
+    const word = code === 'auth/expired-action-code' ? 'expired' : 'used';
+    return `${resetPageWithRefusal(word)}&${queryString([[RESET_ACTION_PARAMS.mode, RESET_CODE_LINK_MODE], [RESET_ACTION_PARAMS.code, String(oobCode ?? '').trim()]])}`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The sentence about a six-digit code that could not be mailed, for the
+ * refusal of a reset link that was sent in its place (see
+ * `resetLinkScreenForRefusedCode`). `error` is the refusal as the check of
+ * the link threw it (see `verifyResetCodeOfAnyMail` in src/firebase/auth.js).
+ * It is '' unless it is one of the two refusals Firebase gives for a link it
+ * will not have, and carries the sentence that says how the link came to be
+ * sent (see `describeRefusedResetCode`). Never throws.
+ */
+export function codeMailRefusalMessage(error) {
+  try {
+    if (!isRefusedActionLink(error)) return '';
+    return String(error?.passwordReset?.codeMailFailed || '').trim();
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -682,6 +840,47 @@ export function forgotPasswordPageWith(email) {
   const address = String(email ?? '').trim();
   if (!isPlausibleEmail(address)) return FORGOT_PASSWORD_PAGE;
   return `${FORGOT_PASSWORD_PAGE}?${queryString([[RESET_ADDRESS_PARAM, address]])}`;
+}
+
+/**
+ * The refusal of a reset link that was checked in this page, as the described
+ * failure the check throws (see `verifyResetCodeOfAnyMail` in
+ * src/firebase/auth.js) — and when that link was sent by itself because a
+ * six-digit code could not be mailed (`codeMailError`, the failure of the
+ * request for that code), with the sentence that says so attached as
+ * `codeMailFailed` in the description. `oobCode` is the one-time code of the
+ * link. A failure that is not a refusal of the link comes back as it came.
+ * The words are those of describeRefusedActionLink, whoever asks. Never
+ * throws.
+ */
+export function describeRefusedResetCode(oobCode, error, codeMailError = null) {
+  if (!isRefusedActionLink(error)) return error;
+  // The refusal in the words of its reason — expired, or used — and not in
+  // the words of the project's own settings: the same on every device.
+  const described = describeRefusedActionLink(error.code);
+  const aboutTheCode = codeMailError ? codeMailSentenceForRefusedLink(codeMailError) : '';
+  if (aboutTheCode) described.codeMailFailed = aboutTheCode;
+  const target = error && typeof error === 'object' ? error : new Error('The reset link cannot be used.');
+  try {
+    target.passwordReset = described;
+  } catch {
+    // A frozen error object keeps no description.
+  }
+  return target;
+}
+
+// What is said about a six-digit code that could not be mailed, in the
+// refusal of the link that was sent in its place and has been refused itself:
+// the sentence the mail service gave about the code, and what became of the
+// link. '' for any failure that is not about the mail service. Never throws.
+function codeMailSentenceForRefusedLink(codeMailError) {
+  try {
+    const aboutTheCode = String(codeMailError?.message || '').trim();
+    if (!aboutTheCode) return '';
+    return `${aboutTheCode} A reset link was sent instead, and that link can no longer be used. Ask for a reset again to get a new one.`;
+  } catch {
+    return '';
+  }
 }
 
 /** True when a failure means "this link cannot be used — ask for a new one". */
@@ -704,6 +903,13 @@ export function isRetryableResetFailure(info) {
   return Boolean(info?.linkRefused);
 }
 
+/** The failure reported when a request was not confirmed, without saying why. */
+function failureWithoutAReason() {
+  const failure = new Error('The password reset email could not be sent. Please try again.');
+  failure.retryFailure = true;
+  return failure;
+}
+
 /**
  * Turn any failure from the reset flow into what the screen should say.
  *
@@ -713,7 +919,24 @@ export function isRetryableResetFailure(info) {
  *             kindOfFailure: 'invalid-address'|'unconfirmed'|'rate-limit'|'network'|'account'|'configuration'|'action-code'|'unknown',
  *             retryInSeconds: number|null, unconfirmed: boolean, hint: string }}
  */
-export function describePasswordResetError(error, context = {}) {
+export function describePasswordResetError(failure, context = {}) {
+  // A failure is first made an Error: anything that is not one (a bare
+  // string, a function, nothing at all) is described without a code — never
+  // by its own text, and a code such a value happens to carry is not trusted.
+  // (A string that is itself the whole reason, from a server that answered in
+  // words, is kept as the reason.) The screens only ever throw Errors; this is
+  // the safety net that makes sure nothing else can reach the person as the
+  // text of a function.
+  const error =
+    typeof failure === 'function'
+      ? new Error('')
+      : failure instanceof Error
+        ? failure
+        : new Error(typeof failure === 'string' && failure.trim() ? failure.trim() : '');
+  if (!(failure instanceof Error)) {
+    error.notAnError = true;
+    error.notAnErrorValue = typeof failure;
+  }
   const described = describeAuthError(error, context);
   const code = described.code || '';
   let kindOfFailure = 'unknown';
@@ -819,10 +1042,21 @@ export async function requestPasswordResetEmail({
   } catch (error) {
     if (skipContinueUrl || !shouldRetryWithoutContinueUrl(error)) throw withResetDescription(error, context);
     const retry = typeof fallbackSend === 'function' ? fallbackSend : () => send(request.email, undefined);
+    // Made from a function variable, and a failure without a reason never
+    // replaces the first one (see `deliverPasswordResetEmail`).
+    const runTheRetry = retry;
+    let answerOfTheRetry;
     try {
-      await retry(request.email);
+      answerOfTheRetry = await runTheRetry(request.email);
     } catch (retryError) {
-      throw withResetDescription(retryError || error, context);
+      throw withResetDescription(retryError instanceof Error && !retryError.retryFailure ? retryError : failureWithoutAReason(), context);
+    }
+    // An answer that is the sender again, or a function, is the sender
+    // failing without an error — not a send (see `deliverPasswordResetEmail`).
+    if (answerOfTheRetry === retry) {
+      const failure = failureWithoutAReason();
+      if (typeof retry.code === 'string' && retry.code) failure.code = retry.code;
+      throw withResetDescription(failure, context);
     }
     return {
       sent: true,

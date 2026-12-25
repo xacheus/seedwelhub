@@ -6,14 +6,18 @@ import {
   logout,
   passwordResetErrorInfo,
   sendPasswordReset,
-  verifyPasswordResetCode,
+  verifyResetCodeOfAnyMail,
   getCurrentUser,
   waitForAuthReady,
 } from '../firebase/auth';
 import { ResetErrorNotice } from '../components/auth/PasswordResetNotice';
 import {
   describePasswordResetError,
+  codeMailRefusalMessage,
   forgotPasswordPageWith,
+  FORGOT_PASSWORD_PAGE,
+  RESET_CODE_LINK_MODE,
+  RESET_REFUSAL_PARAM,
   isActionCodeError,
   isKnownLinkRefusal,
   isPlausibleEmail,
@@ -39,6 +43,10 @@ const AUTH_READY_WAIT_MS = 1500;
 // is waiting for an address (or was handed something that is not one) says
 // nothing about it rather than printing "[object Object]".
 const textOf = (value) => (typeof value === 'string' ? value.trim() : '');
+// The address a link was issued to, as Firebase answers a check of the link:
+// the answer itself when it is a piece of text, and nothing for any other
+// shape of answer (an object, a number, nothing at all).
+const addressOfAnswer = (answer) => (typeof answer === 'string' ? answer.trim() : '');
 
 // Two email addresses, compared the way Firebase stores them: without regard
 // to spaces around them or to capitals.
@@ -59,15 +67,29 @@ const REFUSAL_REASONS = Object.freeze({
 // be used, and the newest email is the one to open.
 const NEWEST_EMAIL_NOTE = 'Use the most recent email — the previous link stops working as soon as a newer one is sent.';
 
-// Where a Firebase password-reset email lands.
+// Where a password-reset email lands.
 //
-// The mail contains a one-time code (`oobCode`) and, in the template's own
-// words, a "continue URL" that returns the user to Seedwel Hub. Until now the
-// app had no screen for that code: following the link dropped the person on
-// the home screen (if they were still signed in) or on the login screen, and
-// the new password was set — or not set — on a Google page that never told
-// them whether it had worked. This screen consumes the code in the app, on
-// any device, and states the outcome.
+// A reset mail contains a one-time code and brings the person back here in
+// one of three ways:
+//
+//   * Firebase's own reset link carries the code (`oobCode`) and, in the
+//     template's own words, a "continue URL" that returns the user to
+//     Seedwel Hub. Until this screen existed, following such a link dropped
+//     the person on the home screen (if they were still signed in) or on the
+//     login screen, and the new password was set — or not set — on a Google
+//     page that never told them whether it had worked. This screen consumes
+//     the code in the app, on any device, and states the outcome.
+//   * The code mail (see `sendPasswordResetByCode` in src/firebase/auth.js)
+//     brings the person straight here: it carries no code for this screen to
+//     redeem. The one-time code in that mail is a six-digit code that is
+//     typed on the forgot-password screen, and the new password is chosen
+//     there. This screen says so, and takes them to it with the address the
+//     mail was sent to filled in.
+//   * The link that was sent by itself because the code could not be mailed
+//     (see `sendLinkWhenCodeCouldNotBeSent`) may already have been refused by
+//     Firebase before it got here — it expired, or it was used. The check
+//     that refused it brought the person here (see `resetLinkScreenForRefusedCode`),
+//     and this screen answers it in the words of Firebase's own refusal.
 export default function ResetPasswordPage({ user = null }) {
   // Read from the address as plain text. (The platform's `URLSearchParams`
   // is used nowhere on this path: `queryValue` in `utils/passwordReset` reads
@@ -77,12 +99,23 @@ export default function ResetPasswordPage({ user = null }) {
   // The refusal of a link that this app itself named in the address (see
   // `linkRefusalFromAddress`). It is null unless the address names one.
   const addressRefusal = linkRefusalFromAddress(search);
+  // The link from the code mail: it carries nothing to redeem here, and says
+  // where its code IS used. Only this word of the address decides it — no
+  // address, no code — so nobody can write a link that makes this screen send
+  // an email to an address of their choosing (see `resendTo`).
+  const linkFromCodeMail = queryValue(search, 'mode').trim().toLowerCase() === RESET_CODE_LINK_MODE.toLowerCase() && !addressRefusal;
+  // A link whose code was refused before it got here, with the refusal named
+  // in the address (see `resetLinkScreenForRefusedCode`): the answer is already
+  // known, so the screen never says "Checking…" for it, not even for a moment.
+  const refusedBefore = Boolean(addressRefusal) && queryValue(search, 'mode').trim() !== '';
   const showCode = import.meta.env.DEV || queryValue(search, 'authDebug') === '1';
 
   // Counts the times the person asked for the link to be checked again after
   // the check did not get through. Each count runs the check once more.
   const [attempt, recheck] = useState(0);
-  const [phase, setPhase] = useState('checking'); // checking | ready | invalid | done
+  const [phase, setPhase] = useState(
+    refusedBefore ? 'invalid' : linkFromCodeMail ? 'code' : 'checking',
+  ); // checking | ready | invalid | code | done
   // The address the link was issued to, as Firebase names it when it vouches
   // for the link. Empty for a link Firebase would not vouch for.
   const [linkEmail, setLinkEmail] = useState('');
@@ -111,14 +144,6 @@ export default function ResetPasswordPage({ user = null }) {
   // anything was sent: the forgot-password form names it in the address of
   // this screen. Empty otherwise.
   const [typedAddress, setTypedAddress] = useState('');
-  // The address a fresh link goes to, as the screen notes it when the link
-  // itself named no account and was refused for a reason this app knows (see
-  // below). Empty otherwise. It is the address of the session on this device
-  // — an account Firebase itself vouches for — and never an address taken
-  // from the address bar. The sentence that shows it is on the screen next to
-  // the button, and the tap that sends the email reads it back off the screen
-  // (see `handleResend`).
-  const [resendAddress, setResendAddress] = useState('');
   const sendNoteRef = useRef(null);
   // Set once the link has been refused for a reason this app knows: it has
   // expired, or it was already used or is not valid. Every way a link can be
@@ -158,6 +183,29 @@ export default function ResetPasswordPage({ user = null }) {
   // by anyone who writes a link, so it is never the address an email is sent
   // to, and never shown as the account's.
   const linkAddress = textOf(linkEmail);
+  // Whether the link itself was refused for a reason this app knows, and
+  // named no account of its own. Noted at the moment of the refusal, and only
+  // then (see below): it is what makes a one-tap send possible on a device
+  // that is signed in, and nothing in an address can note it.
+  const [maySendToSession, setMaySendToSession] = useState(false);
+  // The address a fresh link goes to, when the link itself named none and was
+  // refused for a reason this app knows. It is the address of the session on
+  // this device, as Firebase vouches for it now — not as it was when the link
+  // was refused, which may have been before this device had read the session
+  // it keeps: a session that is read late is then still the account a fresh
+  // link goes to. Never an address taken from the address bar. The sentence
+  // that shows it is on the screen next to the button, and the tap that sends
+  // the email reads it back off the screen (see `handleResend`).
+  const resendAddress = maySendToSession && isPlausibleEmail(sessionAddress) ? sessionAddress : '';
+  // The reason a screen gives for a link that was refused for a reason this
+  // app knows; null for any other failure.
+  const refusalCode = String(failure?.code || '');
+  // What is said about a six-digit code that could not be mailed, when the link
+  // in hand was sent in its place and Firebase has now refused it as well (see
+  // `verifyResetCodeOfAnyMail`). It is '' until the link has been checked, and
+  // stays '' for every other link, and for this one wherever it was not sent
+  // for that reason: nothing in an address can put a sentence here.
+  const [codeMailFailed, setCodeMailFailed] = useState('');
   // A link that was good when it was opened and has gone stale by the time
   // the new password was saved: the screen says so, and offers a fresh link
   // for the same address.
@@ -187,9 +235,6 @@ export default function ResetPasswordPage({ user = null }) {
       A new link will be sent to <strong className="reset-address reset-address--for-link">{resendTo}</strong>.
     </>
   ) : null;
-  // The reason a screen gives for a link that was refused for a reason this
-  // app knows; null for any other failure.
-  const refusalCode = String(failure?.code || '');
   const refusalReason = Object.prototype.hasOwnProperty.call(REFUSAL_REASONS, refusalCode) ? REFUSAL_REASONS[refusalCode] : null;
   // The forgot-password form can name, in the address of this screen, the
   // address a link was asked for. It is used for one thing only: the way back
@@ -232,10 +277,15 @@ export default function ResetPasswordPage({ user = null }) {
     setLinkAnswered(false);
     setLinkRefused(false);
     setLinkEmail('');
-    setResendAddress('');
+    setMaySendToSession(false);
+    setCodeMailFailed('');
     setTypedAddress('');
     const accept = (answer) => {
       if (!active) return;
+      // The check answers with the address the link was issued to, or with
+      // nothing usable. Whatever it answers, the form opens — and an answer
+      // that is not a piece of text (a stand-in, a proxy, a future SDK) is
+      // "nothing usable", never a screen that falls over.
       const address = textOf(answer);
       if (isPlausibleEmail(address)) {
         setLinkEmail(address);
@@ -256,6 +306,10 @@ export default function ResetPasswordPage({ user = null }) {
       // named in the address — is noted as such. A fact about the answer,
       // attached here: the words of a failure can never produce it.
       const refusal = isKnownLinkRefusal(info);
+      // The link was sent in place of a code that could not be mailed, and is
+      // refused as well: say how it came to be sent. Only the check of this
+      // very link can say so (see `verifyResetCodeOfAnyMail`).
+      setCodeMailFailed(codeMailRefusalMessage(error));
       setFailure(refusal ? { ...info, linkRefused: true } : info);
       setUnconfirmed(isRetryableResetFailure(refusal ? { ...info, linkRefused: true } : info));
       setLinkUnusable(true);
@@ -266,8 +320,7 @@ export default function ResetPasswordPage({ user = null }) {
       // `resendTo`), whoever is signed in here. (A link without its code, or a
       // refusal this app does not recognise, is answered without a one-tap
       // send, and neither notes an address.)
-      const sessionEmail = getCurrentUser()?.email;
-      setResendAddress(refusal && linkAddress === '' && isPlausibleEmail(sessionEmail) ? String(sessionEmail).trim() : '');
+      setMaySendToSession(refusal && linkAddress === '');
       // A refusal of the link for a reason this app knows (and no other failure)
       // is what a fresh link in one tap is offered for (see `canResend`).
       setLinkRefused(refusal);
@@ -284,18 +337,30 @@ export default function ResetPasswordPage({ user = null }) {
       if (!oobCode) {
         // No code in the address. If this app has said why the link could not
         // be used, that is the answer — in the same words Firebase's own
-        // refusal gets, so the same way out is offered.
+        // refusal gets, so the same way out is offered. (A link from the code
+        // mail is answered on the device too: see the 'code' phase.)
         if (addressRefusal) {
-          refuse(addressRefusal);
+          // A refusal this app named in the address (see RESET_REFUSAL_PARAM):
+          // the words of Firebase's own refusal of that kind, and the way on
+          // every device gets after one. Nothing was asked of Firebase — there
+          // is no code to ask about — and nothing in an address but the one
+          // word can decide what is said here.
+          setFailure({ ...addressRefusal, linkRefused: true });
+          setUnconfirmed(false);
+          setLinkUnusable(true);
+          setLinkRefused(true);
+          setLinkAnswered(false);
+          setPhase('invalid');
           return;
         }
+        if (linkFromCodeMail) return;
         const missing = Object.assign(new Error('The reset link has no code.'), { code: 'auth/missing-action-code' });
         refuse(missing);
         return;
       }
       let answer;
       try {
-        answer = await Promise.resolve().then(() => verifyPasswordResetCode(oobCode));
+        answer = await Promise.resolve().then(() => verifyResetCodeOfAnyMail(oobCode));
       } catch (error) {
         // Firebase's answer to the check. A refusal of the link is told in
         // plain words like every other failure (see `refuse`).
@@ -450,6 +515,37 @@ export default function ResetPasswordPage({ user = null }) {
     );
   }
 
+  // The link from the code mail. Nothing is checked and nothing is sent
+  // from here: the code in that mail is typed on the forgot-password screen,
+  // which is where this takes the person — with the address the mail was sent
+  // to filled in, when the link names one. An address can be written into a
+  // link by anyone, so it only ever fills the field in: the person sees it,
+  // and nothing goes to it until they ask, on that screen.
+  if (phase === 'code') {
+    const formWithAddress = forgotPasswordPageWith(typedAddress);
+    return (
+      <div className="auth-card">
+        <h1 className="auth-card__title">Use the code in your email</h1>
+        <p className="auth-card__subtitle">
+          This email has a six-digit code instead of a link. Open the email, type the code on the next screen and choose your new
+          password there.
+        </p>
+        {formWithAddress !== FORGOT_PASSWORD_PAGE && (
+          <p className="auth-card__subtitle">
+            The form is filled in with <strong className="reset-address">{typedAddress}</strong>. If that is not your address,
+            change it there before you send the code again.
+          </p>
+        )}
+        <Link className="btn btn--primary btn--block mt-16" to={formWithAddress}>
+          Enter the code from my email
+        </Link>
+        <div className="auth-card__alt">
+          <Link to={PASSWORD_RESET_ROUTE}>Back to log in</Link>
+        </div>
+      </div>
+    );
+  }
+
   if (phase === 'invalid') {
     return (
       <div className="auth-card">
@@ -457,6 +553,15 @@ export default function ResetPasswordPage({ user = null }) {
         <p className="auth-card__subtitle">
           Reset links work once and expire shortly after they are sent.
         </p>
+        {/* The link that was sent by itself because a six-digit code could not
+            be mailed: opening it late lands here, so it is said here how to
+            ask for another one — in the words this app used for the code,
+            which are already on every device that sends it. */}
+        {codeMailFailed && (
+          <p className="otp-message otp-message--error" role="status" aria-live="polite">
+            {codeMailFailed}
+          </p>
+        )}
         {/* Once a fresh link has been sent, the reason the old one could not be
             used is no longer on the screen: the notice for the email that went
             out stands alone. If that email could not be sent, the reason is

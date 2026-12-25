@@ -51,7 +51,8 @@ restoreDeepLink();
 // never left in the URL of an unrelated screen.
 function normalisePasswordResetLink() {
   try {
-    const target = resetPasswordRouteFor(window.location.pathname, window.location.search);
+    const search = window.location.search;
+    const target = resetPasswordRouteFor(window.location.pathname, search);
     if (target) {
       window.history.replaceState(null, '', target);
       return;

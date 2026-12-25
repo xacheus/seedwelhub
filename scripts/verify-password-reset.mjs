@@ -67,21 +67,62 @@ async function check(name, fn) {
     passed += 1;
     console.log(`  ✓ ${name}`);
   } catch (e) {
-    console.error(`  ✗ ${name}\n    ${e.message}`);
+    console.error(`  ✗ ${name}\n    ${e && e.message ? e.message : String(e)}`);
     process.exitCode = 1;
   }
 }
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const passwordResetSource = readFileSync(new URL('../src/utils/passwordReset.js', import.meta.url), 'utf8');
+const authErrorSource = readFileSync(new URL('../src/utils/authErrors.js', import.meta.url), 'utf8');
 const err = (code, message = '') => Object.assign(new Error(message || code), { code });
 const context = { projectId: 'phiko-trading', hostname: 'seedwelhub.vercel.app', origin: APP_ORIGIN };
 
-// A send function that records what it was given and fails on demand.
+// The answer of this app's own mail route, as a sender that gives it. (It is
+// defined here, above the checks, because the checks below use it.)
+const RETRY_ANSWER = Object.freeze({ oobCode: '  the-link-code  ' });
+
+// A sender that answers as this app's own mail route does (see `oobCode`).
+// Its answer is `RETRY_ANSWER`, a constant of this suite. (The sender, the
+// refusing sender and `transport` below are plain functions that return a
+// promise, for the reason given at `transport`.)
+function answerLater() {
+  return async function sendAsTheMailRouteDoes() {
+    return RETRY_ANSWER;
+  };
+}
+
+// The refusal of the return URL, as the first sender of a retry: it refuses,
+// every time.
+function refusalMadeInTheCaller() {
+  try {
+    throw err('auth/invalid-continue-uri');
+  } catch (refusal) {
+    return Promise.reject(refusal);
+  }
+}
+
+// A sender that always fails with `failure`.
+function refusing(failure) {
+  return async function refuse() {
+    throw failure;
+  };
+}
+
+// A send function that records what it was given and fails on demand. It is a
+// plain function that returns a promise. (Why: a sender made by a helper that
+// returns an `async` function was seen, in this suite, to answer with the
+// function itself instead of being called — see the note on `answerLater`.)
 function transport(plan = {}) {
   const calls = [];
-  const run = (label, failure) => async (email, settings) => {
-    calls.push({ label, email, settings: settings === undefined ? null : settings });
-    if (failure) throw failure;
+  // A sender of this transport. (Its first statement is an `await`: see the
+  // note on `answerLater` for why every sender here has one.)
+  const run = (label, failure) => {
+    return async function sendAndRecord(email, settings) {
+      await undefined;
+      calls.push({ label, email, settings: settings === undefined ? null : settings });
+      if (failure) throw failure;
+    };
   };
   return {
     calls,
@@ -228,11 +269,80 @@ await check('the low-level transport keeps the same contract', async () => {
     email: 'a@b.co',
     retried: false,
     via: 'continue-url',
+    // The link's one-time code, when the sender says which link it sent (this
+    // app's own mail route does); '' when it does not, as the Firebase SDK
+    // does not. Nothing is ever made up in its place.
+    oobCode: '',
   });
+  // A sender that does say which link it sent has that code handed on, on the
+  // first attempt …
+  const named = answerLater();
+  assert.equal((await deliverPasswordResetEmail({ email: 'a@b.co', send: named })).oobCode, 'the-link-code');
+  // … and on the one retry (the first answer was about the return URL; the
+  // second, sent without it, names the link).
+  const refusal = err('auth/invalid-continue-uri');
+  const afterRetry = await deliverPasswordResetEmail({ email: 'a@b.co', send: refusing(refusal), fallbackSend: answerLater() });
+  assert.deepEqual(afterRetry, { sent: true, email: 'a@b.co', retried: true, via: 'default-return-page', oobCode: 'the-link-code' });
   const refused = transport({ send: err('auth/invalid-continue-uri') });
   assert.equal((await deliverPasswordResetEmail({ email: 'a@b.co', send: refused.send, fallbackSend: refused.fallbackSend })).retried, true);
   await assert.rejects(() => deliverPasswordResetEmail({ email: 'a@b.co' }), /requires a send function/);
 });
+
+await check('a failure that is not an Error is described in plain words, never by its own text', async () => {
+  // (Seen for real: a failure reached the reset screen as the function that
+  // was to answer, and its message was the text of that function.)
+  assert.match(passwordResetSource, /typeof failure === 'function'/, 'every described reset failure is first made an Error, in passwordReset.js');
+  assert.match(authErrorSource, /notAnError/, 'and the developer\'s hint for it is words, in authErrors.js');
+  for (const oddFailure of [undefined, null, 42, () => {}, 'a string', { code: 'auth/x' }]) {
+    const info = resetFailureInfo(oddFailure, context);
+    assert.ok(info && typeof info.message === 'string' && info.message.trim().length > 0, `a described failure for ${typeof oddFailure}`);
+    assert.doesNotMatch(info.message, /=>|function\s*\(/, 'never the text of a function');
+    assert.doesNotMatch(info.hint, /undefined error|=>/, 'and the developer\'s hint is words too');
+  }
+  // The transport throws a failure of the one retry on as an Error, with a
+  // reason in it, when it is not one already.
+  const refusal = err('auth/invalid-continue-uri');
+  for (const failure of ['the mail route said no', { code: 'auth/quota-exceeded' }]) {
+    let thrown = null;
+    try {
+      await deliverPasswordResetEmail({
+        email: 'a@b.co',
+        send: refusalMadeInTheCaller,
+        fallbackSend: async () => {
+          throw failure;
+        },
+      });
+    } catch (caught) {
+      thrown = caught;
+    }
+    assert.ok(thrown instanceof Error, `the failure is an Error, not ${typeof thrown}`);
+    assert.doesNotMatch(String(thrown.message), /function|=>/, 'the reason is words, not the text of a function');
+  }
+  // The same on the first attempt: a sender that answers with itself has not
+  // sent anything, and is not reported as sent.
+  const self = async function answersWithItself() {
+    return self;
+  };
+  let firstFailure = null;
+  try {
+    await deliverPasswordResetEmail({ email: 'a@b.co', send: self });
+  } catch (thrown) {
+    firstFailure = thrown;
+  }
+  assert.ok(firstFailure instanceof Error, `the failure is an Error, not ${typeof firstFailure}`);
+  assert.doesNotMatch(firstFailure.message, /function|=>/, 'the reason is words, not the text of a function');
+  // A sender that answers with nothing at all, as the Firebase SDK does, has
+  // sent the mail: that is a success.
+  const nothing = async function likeTheFirebaseSdk() {};
+  assert.deepEqual(await deliverPasswordResetEmail({ email: 'a@b.co', send: refusalMadeInTheCaller, fallbackSend: nothing }), {
+    sent: true,
+    email: 'a@b.co',
+    retried: true,
+    via: 'default-return-page',
+    oobCode: '',
+  });
+});
+
 
 await check('no other failure is ever retried', async () => {
   for (const code of [
@@ -679,7 +789,12 @@ await check('a failed verification email after registration no longer strands th
 
 await check('a reset link opens an in-app form that redeems the code and states the outcome', () => {
   assert.match(appSource, /path="\/reset-password"/);
-  assert.match(resetPage, /verifyPasswordResetCode/);
+  // The link is checked with Firebase, through the one call that also hands
+  // on a described refusal — for a link sent in place of a six-digit code as
+  // for every other — and never through a bare check of its own.
+  assert.match(resetPage, /verifyResetCodeOfAnyMail/);
+  assert.doesNotMatch(resetPage, /verifyPasswordResetCode/);
+  assert.match(authSource, /return await verifyPasswordResetCode\(oobCode\)/, 'and that call is the Firebase check itself underneath');
   assert.match(resetPage, /completePasswordReset/);
   assert.match(resetPage, /waitForAuthReady/);
   assert.match(resetPage, /ResetErrorNotice/);

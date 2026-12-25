@@ -215,6 +215,34 @@ let lookedAtInstant = 0;
 function answerTime() {
   return Math.max(Date.now() + 2, lookedAtInstant + ANSWER_NOT_BEFORE_MS);
 }
+
+// A screen that throws while it is drawn is noted here by the harness itself.
+// React prints a thrown error only from its own console handling, and this
+// harness puts a console in place that prints nothing of it — so a screen
+// that fell over would otherwise be on the test only as an empty page. The
+// note is printed by `mount`, where the draw that failed is known.
+const consoleOfProcess = globalThis.console;
+let drawFailure = null;
+let reportedDraws = new WeakSet();
+function watchDraw() {
+  if (typeof window === 'undefined' || window.Error?.name === 'ReportedDrawError') return;
+  const NativeError = window.Error;
+  window.Error = class ReportedDrawError extends NativeError {
+    constructor(message, ...rest) {
+      super(message, ...rest);
+      try {
+        const text = String(message);
+        if (!reportedDraws.has(this) && /The above error occurred|uncaught error/i.test(text)) {
+          reportedDraws.add(this);
+          drawFailure = new Error('caught here; cause ' + String(this.cause?.stack || this.cause) + '\nmessage ' + text).stack;
+        }
+      } catch {
+        /* noting must never change what the screen does */
+      }
+    }
+  };
+}
+
 // The timers of Node itself, taken before the test document's replace them.
 // The stand-in auth module below waits on these too, through the harness:
 // nothing it does may depend on which `setTimeout` the document put in place,
@@ -235,9 +263,20 @@ function wait(ms) {
 // What `src/firebase/auth.js` exports, minus the SDK. The pure helpers are the
 // real ones, imported from the real modules.
 const AUTH_STUB = `
-import { describePasswordResetError, isPasswordResetCompletion as isCompletion, hasPasswordResetCode as hasCode } from '@SRC@src/utils/passwordReset.js';
+import {
+  describePasswordResetError,
+  isPasswordResetCompletion as isCompletion,
+  hasPasswordResetCode as hasCode,
+  isPlausibleEmail,
+  RESET_ADDRESS_PARAM,
+  RESET_CODE_LINK_MODE,
+  RESET_PASSWORD_PAGE,
+  describeRefusedResetCode,
+  resetLinkScreenForRefusedCode,
+} from '@SRC@src/utils/passwordReset.js';
 import { federatedProviderLabel } from '@SRC@src/utils/passwordResetTransport.js';
-import { describeAuthError } from '@SRC@src/utils/authErrors.js';
+import { describeAuthError, RESET_CODE_MAIL_UNAVAILABLE_MESSAGE } from '@SRC@src/utils/authErrors.js';
+import { codeDeliveryUnavailable, isAccountRefusal } from '@AUTH_RULES@';
 const harness = globalThis.__uiHarness;
 export const auth = harness.auth;
 const { deliverAt, answerTime, codeError, wait } = harness;
@@ -259,8 +298,7 @@ export { isCompletion as isPasswordResetCompletion, hasCode as hasPasswordResetC
 // a later turn, as Firebase's does. A screen that is looked at the moment it
 // appears sees the request still on its way, never the answer. A check that
 // holds a request open, or asks for the same of another name, adds to this.
-const NETWORK_CALLS = new Set(['sendPasswordReset', 'signIn', 'createUser', 'requestVerificationOtp', 'verifyPasswordResetCode', 'completePasswordReset', 'logout']);
-
+const NETWORK_CALLS = new Set(['sendPasswordReset', 'signIn', 'createUser', 'requestVerificationOtp', 'verifyPasswordResetCode', 'verifyResetCodeOfAnyMail', 'completePasswordReset', 'logout', 'requestPasswordResetOtp', 'confirmPasswordReset']);
 // Ask the test what this call answers: its own answer (stub.when), else the
 // answer the harness knows (the fallback).
 function asked(name, args, fallback) {
@@ -298,7 +336,13 @@ function run(name, args, fallback) {
       answer.then((outcome) => {
         deliverAt(due, () => {
           if (!harness.isMounted()) return;
-          if (outcome.ok) resolve(outcome.value);
+          // undefined is "no answer of its own was given for this call" (see
+          // asked): the answer the real call gives when nothing stops it. A
+          // real Firebase Auth call never resolves to undefined, so a screen
+          // was left holding an answer it could not use. A call that has no
+          // answer to give either (completePasswordReset, logout) resolves
+          // with undefined all the same, as it always did.
+          if (outcome.ok) resolve(outcome.value === undefined && fallback !== undefined ? fallback : outcome.value);
           else reject(outcome.error);
         });
       });
@@ -350,6 +394,86 @@ export function verifyPasswordResetCode(...a) {
   return run('verifyPasswordResetCode', a, harness.answerForCode(a[0]));
 }
 export function completePasswordReset(...a) { return run('completePasswordReset', a, undefined); }
+// The six-digit code flow of the forgot-password screen. Both requests go to
+// this app's own server (api/send-reset-code.js, api/confirm-reset.js), so
+// both answer on a later turn like every other network call, and a check
+// decides the answer (stub.when). The rules around them are the real ones
+// (src/firebase/auth.js): which failure means "the mail service could not
+// send the code" — the two answers for which a link is sent instead — and
+// what a link that was sent in its place says.
+export { codeDeliveryUnavailable, isAccountRefusal };
+export const CODE_MAIL_UNAVAILABLE_MESSAGE = RESET_CODE_MAIL_UNAVAILABLE_MESSAGE;
+// What a request for a code answers when no check says otherwise: the server
+// has sent one (the same shape as the real answer, requestPasswordResetOtp in
+// src/firebase/auth.js), for the address that was asked for.
+function codeSentAnswer(address) {
+  const plain = String(address ?? '').trim();
+  const at = plain.indexOf('@');
+  const masked = at > 1 ? plain[0] + '••••' + plain.slice(at) : plain;
+  return { status: 'sent', via: 'brevo', maskedEmail: masked, expiresInSeconds: 600, cooldownSeconds: 60 };
+}
+export function requestPasswordResetOtp(...a) { return run('requestPasswordResetOtp', a, codeSentAnswer(a[0])); }
+// The link that takes the place of a code that could not be mailed. It is a
+// network call like the one above, so its answer arrives on a later turn too.
+// The real call notes the one-time code of the link it has just sent (see
+// noteLinkSentForACode): here the code is whatever the answer names.
+export function sendLinkWhenCodeCouldNotBeSent(...a) {
+  const answer = Promise.resolve(run('sendLinkWhenCodeCouldNotBeSent', a, undefined));
+  return answer.then((result) => {
+    const link = result === undefined ? { ...codeSentAnswer(a[0]), status: 'link-sent', via: 'firebase', expiresInSeconds: 0 } : result;
+    if (link && link.oobCode && a[1]) noteLinkSentForACode(link.oobCode, a[1]);
+    return link;
+  });
+}
+export function confirmPasswordReset(...a) {
+  return Promise.resolve(run('confirmPasswordReset', a, undefined)).then(async (value) => {
+    // A password that was changed ends the sessions of that account: the
+    // stand-in's own stored session is let go of, as the real call does.
+    const account = harness.auth.currentUser;
+    if (account && a[0] && String(a[0].email ?? '').toLowerCase() === String(account.email ?? '').toLowerCase()) {
+      harness.stub.calls.push({ name: 'logout', args: [] });
+      harness.auth.currentUser = null;
+    }
+    return value;
+  });
+}
+// The page a code mail's link returns to — the same rule as the real call,
+// without the origin of the site in front (there is no site here).
+export function codeMailReturnPage(email) {
+  const address = String(email ?? '').trim();
+  const start = RESET_PASSWORD_PAGE + '?mode=' + RESET_CODE_LINK_MODE;
+  return isPlausibleEmail(address) ? start + '&' + RESET_ADDRESS_PARAM + '=' + encodeURIComponent(address) : start;
+}
+export { resetLinkScreenForRefusedCode };
+// The check of a link that may have been sent in place of a six-digit code
+// that could not be mailed: the same check, and when the link is refused the
+// refusal is described — in the words of the refusal's reason, and, for a
+// link this page sent for that reason, with what became of the code (the
+// real rule, describeRefusedResetCode). Which links those are is noted here,
+// by the stand-in for sendLinkWhenCodeCouldNotBeSent, from the answer a check
+// gave for it.
+const linksSentForACode = new Map();
+export function noteLinkSentForACode(oobCode, codeMailError) {
+  const code = String(oobCode ?? '').trim();
+  if (!code) return false;
+  linksSentForACode.set(code, codeMailError || null);
+  return true;
+}
+export async function verifyResetCodeOfAnyMail(oobCode) {
+  try {
+    return await verifyPasswordResetCode(oobCode);
+  } catch (error) {
+    const code = String(oobCode ?? '').trim();
+    if (error && (error.code === 'auth/invalid-action-code' || error.code === 'auth/expired-action-code')) {
+      return Promise.reject(describeRefusedResetCode(code, error, linksSentForACode.get(code) || null));
+    }
+    // Any other failure of the check is described as every reset failure is.
+    const info = error?.passwordReset?.message ? error.passwordReset : describePasswordResetError(error, authDiagnostics());
+    const target = error && typeof error === 'object' ? error : new Error(String(error));
+    target.passwordReset = info;
+    return Promise.reject(target);
+  }
+}
 export function federatedProviderForEmail(...a) { return run('federatedProviderForEmail', a) ?? Promise.resolve(''); }
 export function authDiagnostics() { return { projectId: 'phiko-trading' }; }
 export function hasPasswordCredential(user) {
@@ -479,82 +603,176 @@ ${destructured(['createRoot', 'hydrateRoot'], 'client')}
 // and that could be a loop no check ever came back from.)
 const ROUTER_STUB = `
 ${REQUIRE_MODULE}
-const router = require(@MODULE@);
+const realRouter = require(@MODULE@);
+// The router's own module object is frozen (it is the module of the project's
+// own Vite server, for every file that imports 'react-router-dom'), so what
+// is handed on here as "the router" is an object of this harness's own with
+// everything of the real one — and the way the app asks for one of its
+// screens (lazy), which the harness puts in place while a page is on display
+// (see recordedScreen). A check that imports 'react-router-dom' itself gets
+// this same object. (This version of the router has no lazy of its own: what
+// lazy does is put the screen behind a suspension point, which is React's.
+// It is put on as a property that can be written to, because the harness
+// writes to it.)
+const router = Object.assign({}, realRouter);
 export default router;
+try {
+  Object.defineProperty(router, 'lazy', { value: realRouter.lazy || globalThis.__uiHarness.React.lazy, writable: true, enumerable: true, configurable: true });
+} catch {
+  /* a router that cannot take it is left as it is */
+}
 const harnessHere = globalThis.__uiHarness;
-// A recorded screen ('harness:…', see the harness) is stood in for by what
-// the app itself loads from the same place — unless it cannot, in which case
-// it is recorded when asked for and nothing of it is drawn.
-const recordedFor = (screen) => {
-  const harness = globalThis.__uiHarness;
-  return harness && harness.recordedFor ? harness.recordedFor(screen) : null;
-};
-export const useLocation = (...args) => {
-  const harness = globalThis.__uiHarness;
-  // The screen that is being drawn, and the route it is being drawn from.
-  // Remembered here, in the hook itself, so that a screen which asks to be
-  // taken somewhere can say where it was when it asked — and so that, if the
-  // screen that was asked for is never drawn at all (see useNavigate), the
-  // route can be put back to the one whose screen is still on display.
-  const owner = { addressShownAt: typeof window === 'undefined' ? '' : window.location.pathname + window.location.search };
-  const location = harness && harness.inRendering ? harness.inRendering(owner, () => router.useLocation(...args)) : router.useLocation(...args);
-  const drawingThePage = Boolean(harness && harness.drawingThePage && harness.drawingThePage());
-  if (drawingThePage && harness.followRouter) harness.followRouter(location);
-  // React throws when something is rendered from outside React's own work —
-  // inside a node timer, a promise that nobody connected to a screen. Nothing
-  // may be drawn from there, so whatever asks this question has left the
-  // route and gone back (a redirect, Navigate): the throw ends that render
-  // before anything of it reaches the page, as React's own error would, and
-  // nothing is reported. (Found by running the app's own routes here: a
-  // redirect was written to the address bar from a node timer, was never
-  // taken back, and the router and the bar disagreed from then on.)
-  if (harness && harness.isRenderingOutsideReact && harness.isRenderingOutsideReact()) throw harness.STALE_RENDER;
-  if (harness && harness.noteDrawnRoute) harness.noteDrawnRoute(location, owner);
-  return location;
-};
-export const useNavigate = (...args) => {
-  const harness = globalThis.__uiHarness;
-  const navigate = router.useNavigate(...args);
-  // A screen asks to be taken somewhere from inside one of its own
-  // functions — an effect, a press, an answer that has come back. That is
-  // always done while React is at work here. A navigation asked for from
-  // anywhere else (a node timer) is the doing of a screen that has already
-  // gone, and is ended on the spot rather than carried out.
-  if (!harness || !harness.followNavigation) return navigate;
-  // The navigation a screen holds is made in the hook itself — while React is
-  // drawing — and used a moment later, in the effect or the press. The two are
-  // told apart by who made the function: React at work here, or not. The
-  // screen that asks is the one that was being drawn when this was made.
-  const madeWhileDrawing = !(harness.isRenderingOutsideReact && harness.isRenderingOutsideReact());
-  const owner = harness.screenBeingDrawn ? harness.screenBeingDrawn() : null;
-  const wrapped = (...call) => {
-    if (!madeWhileDrawing && harness.isRenderingOutsideReact && harness.isRenderingOutsideReact()) throw harness.STALE_RENDER;
-    // The owner is the screen that asks, with the route it was drawn from.
-    // That is what the bar is compared with, and what it is moved to first.
-    if (harness.noteNavigation && call.length) {
-      try {
-        const where = call[0];
-        harness.noteNavigation(typeof where === 'number' ? String(where) : typeof where === 'string' ? where : where && typeof where === 'object' ? String(where.pathname || '') + String(where.search || '') : String(where));
-      } catch {
-        // A destination that cannot be written down is still carried out.
-      }
-    }
-    return harness.followNavigation(() => navigate(...call), owner);
-  };
-  return wrapped;
-};
-${destructured(['Await', 'MemoryRouter', 'Navigate', 'NavigationType', 'NavLink', 'Outlet', 'Route', 'Router', 'RouterProvider', 'Routes', 'createMemoryRouter', 'createMemoryHistory', 'createPath', 'createRoutesFromChildren', 'createRoutesFromElements', 'createSearchParams', 'generatePath', 'isRouteErrorResponse', 'matchPath', 'matchRoutes', 'parsePath', 'redirect', 'renderMatches', 'resolvePath', 'useActionData', 'useAsyncError', 'useAsyncValue', 'useBeforeUnload', 'useBlocker', 'useHref', 'useInRouterContext', 'useLinkClickHandler', 'useLoaderData', 'useMatch', 'useMatches', 'useNavigation', 'useNavigationType', 'useOutlet', 'useOutletContext', 'useParams', 'useResolvedPath', 'useRevalidator', 'useRouteError', 'useRouteLoaderData', 'useRoutes', 'useSearchParams', 'useSubmit', 'Link'], 'router')}
-export const lazy = (load) => {
-  const source = Function.prototype.toString.call(load);
-  const named = /harness:([A-Za-z0-9_./-]+)/.exec(source);
-  if (!named) return router.lazy(load);
-  const stood = recordedFor(named[1]);
-  return stood ? router.lazy(() => stood) : router.lazy(load);
-};
+// The way the app asks for one of its screens: lazy, as React makes it. The
+// harness puts its own in place on "the router" for as long as a page is on
+// display (see recordedScreen); the name is passed on to it from here, because
+// a named export of a module cannot be written to. (This version of the
+// router has no lazy of its own: what lazy does is put the screen behind a
+// suspension point, which is React's.)
+export const lazy = (load) => router.lazy(load);
+// And everything else of the real router, each under its own name, as the
+// real 'react-router-dom' exports it. (Without these, every file of the app
+// that named one of its exports, useNavigate for one, was given
+// nothing for it: only the default export and lazy were named here, and the
+// screens could not be drawn at all.)
+export const Await = router.Await;
+export const BrowserRouter = router.BrowserRouter;
+export const Form = router.Form;
+export const HashRouter = router.HashRouter;
+export const HydratedRouter = router.HydratedRouter;
+export const IDLE_BLOCKER = router.IDLE_BLOCKER;
+export const IDLE_FETCHER = router.IDLE_FETCHER;
+export const IDLE_NAVIGATION = router.IDLE_NAVIGATION;
+export const Link = router.Link;
+export const Links = router.Links;
+export const MemoryRouter = router.MemoryRouter;
+export const Meta = router.Meta;
+export const NavLink = router.NavLink;
+export const Navigate = router.Navigate;
+export const NavigationType = router.NavigationType;
+export const Outlet = router.Outlet;
+export const PrefetchPageLinks = router.PrefetchPageLinks;
+export const Route = router.Route;
+export const Router = router.Router;
+export const RouterContextProvider = router.RouterContextProvider;
+export const RouterProvider = router.RouterProvider;
+export const Routes = router.Routes;
+export const Scripts = router.Scripts;
+export const ScrollRestoration = router.ScrollRestoration;
+export const ServerRouter = router.ServerRouter;
+export const StaticRouter = router.StaticRouter;
+export const StaticRouterProvider = router.StaticRouterProvider;
+export const UNSAFE_AwaitContextProvider = router.UNSAFE_AwaitContextProvider;
+export const UNSAFE_DataRouterContext = router.UNSAFE_DataRouterContext;
+export const UNSAFE_DataRouterStateContext = router.UNSAFE_DataRouterStateContext;
+export const UNSAFE_ErrorResponseImpl = router.UNSAFE_ErrorResponseImpl;
+export const UNSAFE_FetchersContext = router.UNSAFE_FetchersContext;
+export const UNSAFE_FrameworkContext = router.UNSAFE_FrameworkContext;
+export const UNSAFE_LocationContext = router.UNSAFE_LocationContext;
+export const UNSAFE_NavigationContext = router.UNSAFE_NavigationContext;
+export const UNSAFE_RSCDefaultRootErrorBoundary = router.UNSAFE_RSCDefaultRootErrorBoundary;
+export const UNSAFE_RemixErrorBoundary = router.UNSAFE_RemixErrorBoundary;
+export const UNSAFE_RouteContext = router.UNSAFE_RouteContext;
+export const UNSAFE_ServerMode = router.UNSAFE_ServerMode;
+export const UNSAFE_SingleFetchRedirectSymbol = router.UNSAFE_SingleFetchRedirectSymbol;
+export const UNSAFE_ViewTransitionContext = router.UNSAFE_ViewTransitionContext;
+export const UNSAFE_WithComponentProps = router.UNSAFE_WithComponentProps;
+export const UNSAFE_WithErrorBoundaryProps = router.UNSAFE_WithErrorBoundaryProps;
+export const UNSAFE_WithHydrateFallbackProps = router.UNSAFE_WithHydrateFallbackProps;
+export const UNSAFE_createBrowserHistory = router.UNSAFE_createBrowserHistory;
+export const UNSAFE_createClientRoutes = router.UNSAFE_createClientRoutes;
+export const UNSAFE_createClientRoutesWithHMRRevalidationOptOut = router.UNSAFE_createClientRoutesWithHMRRevalidationOptOut;
+export const UNSAFE_createHashHistory = router.UNSAFE_createHashHistory;
+export const UNSAFE_createMemoryHistory = router.UNSAFE_createMemoryHistory;
+export const UNSAFE_createRouter = router.UNSAFE_createRouter;
+export const UNSAFE_decodeViaTurboStream = router.UNSAFE_decodeViaTurboStream;
+export const UNSAFE_getHydrationData = router.UNSAFE_getHydrationData;
+export const UNSAFE_getPatchRoutesOnNavigationFunction = router.UNSAFE_getPatchRoutesOnNavigationFunction;
+export const UNSAFE_getTurboStreamSingleFetchDataStrategy = router.UNSAFE_getTurboStreamSingleFetchDataStrategy;
+export const UNSAFE_hydrationRouteProperties = router.UNSAFE_hydrationRouteProperties;
+export const UNSAFE_invariant = router.UNSAFE_invariant;
+export const UNSAFE_mapRouteProperties = router.UNSAFE_mapRouteProperties;
+export const UNSAFE_shouldHydrateRouteLoader = router.UNSAFE_shouldHydrateRouteLoader;
+export const UNSAFE_useFogOFWarDiscovery = router.UNSAFE_useFogOFWarDiscovery;
+export const UNSAFE_useScrollRestoration = router.UNSAFE_useScrollRestoration;
+export const UNSAFE_withComponentProps = router.UNSAFE_withComponentProps;
+export const UNSAFE_withErrorBoundaryProps = router.UNSAFE_withErrorBoundaryProps;
+export const UNSAFE_withHydrateFallbackProps = router.UNSAFE_withHydrateFallbackProps;
+export const createBrowserRouter = router.createBrowserRouter;
+export const createContext = router.createContext;
+export const createCookie = router.createCookie;
+export const createCookieSessionStorage = router.createCookieSessionStorage;
+export const createHashRouter = router.createHashRouter;
+export const createMemoryRouter = router.createMemoryRouter;
+export const createMemorySessionStorage = router.createMemorySessionStorage;
+export const createPath = router.createPath;
+export const createRequestHandler = router.createRequestHandler;
+export const createRoutesFromChildren = router.createRoutesFromChildren;
+export const createRoutesFromElements = router.createRoutesFromElements;
+export const createRoutesStub = router.createRoutesStub;
+export const createSearchParams = router.createSearchParams;
+export const createSession = router.createSession;
+export const createSessionStorage = router.createSessionStorage;
+export const createStaticHandler = router.createStaticHandler;
+export const createStaticRouter = router.createStaticRouter;
+export const data = router.data;
+export const generatePath = router.generatePath;
+export const href = router.href;
+export const isCookie = router.isCookie;
+export const isRouteErrorResponse = router.isRouteErrorResponse;
+export const isSession = router.isSession;
+export const matchPath = router.matchPath;
+export const matchRoutes = router.matchRoutes;
+export const parsePath = router.parsePath;
+export const redirect = router.redirect;
+export const redirectDocument = router.redirectDocument;
+export const renderMatches = router.renderMatches;
+export const replace = router.replace;
+export const resolvePath = router.resolvePath;
+export const unstable_HistoryRouter = router.unstable_HistoryRouter;
+export const unstable_RSCStaticRouter = router.unstable_RSCStaticRouter;
+export const unstable_routeRSCServerRequest = router.unstable_routeRSCServerRequest;
+export const unstable_setDevServerHooks = router.unstable_setDevServerHooks;
+export const unstable_usePrompt = router.unstable_usePrompt;
+export const unstable_useRoute = router.unstable_useRoute;
+export const unstable_useRouterState = router.unstable_useRouterState;
+export const useActionData = router.useActionData;
+export const useAsyncError = router.useAsyncError;
+export const useAsyncValue = router.useAsyncValue;
+export const useBeforeUnload = router.useBeforeUnload;
+export const useBlocker = router.useBlocker;
+export const useFetcher = router.useFetcher;
+export const useFetchers = router.useFetchers;
+export const useFormAction = router.useFormAction;
+export const useHref = router.useHref;
+export const useInRouterContext = router.useInRouterContext;
+export const useLinkClickHandler = router.useLinkClickHandler;
+export const useLoaderData = router.useLoaderData;
+export const useLocation = router.useLocation;
+export const useMatch = router.useMatch;
+export const useMatches = router.useMatches;
+export const useNavigate = router.useNavigate;
+export const useNavigation = router.useNavigation;
+export const useNavigationType = router.useNavigationType;
+export const useOutlet = router.useOutlet;
+export const useOutletContext = router.useOutletContext;
+export const useParams = router.useParams;
+export const useResolvedPath = router.useResolvedPath;
+export const useRevalidator = router.useRevalidator;
+export const useRouteError = router.useRouteError;
+export const useRouteLoaderData = router.useRouteLoaderData;
+export const useRoutes = router.useRoutes;
+export const useSearchParams = router.useSearchParams;
+export const useSubmit = router.useSubmit;
+export const useViewTransitionState = router.useViewTransitionState;
 `;
 
 // Stands in for modules a screen may import that this suite never needs: the
 // Firebase configuration, messaging and device tokens.
+// What the stand-in of src/firebase/auth.js shares with the real module.
+const AUTH_RULES_STUB = `export const codeDeliveryUnavailable = (error) => globalThis.__uiHarness.authRules().codeDeliveryUnavailable(error);
+export const isAccountRefusal = (error) => globalThis.__uiHarness.authRules().isAccountRefusal(error);
+`;
+
 const EMPTY_STUB = [
   'export default {};',
   'export const messagingSupported = () => false;',
@@ -567,7 +785,57 @@ const EMPTY_STUB = [
 ].join('\n');
 
 
-// --- Bring the harness up ----------------------------------------------------
+// The app's own Firebase module (src/firebase/auth.js), loaded once its
+// rewritten copy has been written: the rules in it that need no Firebase —
+// which failures are about the account, when a code could not be mailed, the
+// words for the code flow — are handed to the stand-in below as they are, so
+// that a screen gets the same answers here as on the site.
+let realAuthRules = null;
+async function loadRealAuthRules() {
+  try {
+    const { pathToFileURL } = await import('node:url');
+    const { unlink } = await import('node:fs/promises');
+    const file = path.join(ownFolderOfTheHarness(), 'real-auth-rules-' + process.pid + '-' + Date.now() + '.mjs');
+    await writeRealAuthModule(file);
+    realAuthRules = await import(pathToFileURL(file).href);
+    await unlink(file).catch(() => {});
+  } catch (error) {
+    realAuthRules = null;
+    if (process.env.UI_HARNESS_TRACE_ADDRESS) process.stderr.write('[harness] the rules of src/firebase/auth.js could not be loaded: ' + String(error && error.message).slice(0, 200) + '\n');
+  }
+}
+function authRules() {
+  return (
+    realAuthRules || {
+      codeDeliveryUnavailable: (error) => error?.code === 'auth/otp-not-configured' || error?.code === 'auth/delivery-failed',
+      isAccountRefusal: (error) => ['auth/invalid-email', 'auth/user-not-found', 'auth/operation-not-allowed', 'auth/no-password-credential'].includes(String(error?.code || error?.passwordReset?.code || '')),
+    }
+  );
+}
+// Where the stand-ins of the run in progress are written (see createHarness).
+let harnessFolder = null;
+function ownFolderOfTheHarness() {
+  if (!harnessFolder) throw new Error('the harness has no folder for its stand-ins yet');
+  return harnessFolder;
+}
+// The app's own Firebase module, with its imports aimed where this harness
+// aims the imports of every screen: no Firebase is loaded, nothing is sent.
+async function writeRealAuthModule(file) {
+  const { writeFile } = await import('node:fs/promises');
+  const source = await readFile(path.join(root, 'src/firebase/auth.js'), 'utf8');
+  const fromUtil = (name) => JSON.stringify(path.join(root, 'src', 'utils', name + '.js'));
+  const rewritten = source
+    .replace(/from ['"]firebase\/auth['"]/, 'from ' + JSON.stringify(fileOfInHarness('empty-stub')))
+    .replace(/from ['"]\.\/config['"]/, 'from ' + JSON.stringify(fileOfInHarness('empty-stub')))
+    .replace(/from ['"]@capacitor\/core['"]/, 'from ' + JSON.stringify(fileOfInHarness('capacitor-stub')))
+    .replace(/from ['"]\.\.\/utils\/([A-Za-z]+)(\.js)?['"]/g, (all, name) => 'from ' + fromUtil(name));
+  await writeFile(file, rewritten);
+}
+function fileOfInHarness(name) {
+  return path.join(ownFolderOfTheHarness(), name + '.mjs');
+}
+
+// --- Bring the harness up-------------------------------------------------
 
 let installed = false;
 let dom = null;
@@ -608,6 +876,20 @@ export function installDomGlobals() {
     url: 'http://localhost/',
     pretendToBeVisual: true,
     virtualConsole: quietConsole,
+  });
+  // What the document's own console is told is passed on to the console of
+  // this process. React prints a screen that threw only there, and a message
+  // that is swallowed would leave a screen that fell over looking like an
+  // empty page. (The line about an update outside act() is still left out by
+  // the console handler below, as it always was.)
+  // (The exception the harness itself throws to end a render that has gone back,
+  // see `STALE_RENDER`, is not an error: it is kept from the output as before.)
+  quietConsole.on('jsdomError', (error) => {
+    consoleOfProcess.error(String(error?.stack || error));
+  });
+  quietConsole.on('error', (...args) => {
+    if (args.some((arg) => typeof arg === 'string' && /Attempted to synchronously unmount|flushSync was called from inside a lifecycle method/.test(arg))) return;
+    consoleOfProcess.error(...args);
   });
   const { window } = dom;
   // React's development build reports a state update made outside `act()` by
@@ -677,7 +959,7 @@ export function installDomGlobals() {
 export async function createHarness(options = {}) {
   installDomGlobals();
 
-  const { mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { mkdir, writeFile, rm, readFile } = await import('node:fs/promises');
   // The stand-ins are written into the operating system's temporary folder and
   // removed again by `close()`; nothing is written into the repository.
   const ownScratch = !options.scratchDir;
@@ -695,8 +977,20 @@ export async function createHarness(options = {}) {
   const fileOf = (name) => files[name] || path.join(ownFolder, `${name}.mjs`);
   const add = (name, specifier, source) => {
     files[name] = path.join(ownFolder, `${name}.mjs`);
-    return writeFile(files[name], source.replaceAll('@MODULE@', JSON.stringify(specifier ? require.resolve(specifier) : '')).replaceAll('@SRC@', path.join(root, '') + '/'));
+    return writeFile(
+      files[name],
+      source
+        .replaceAll('@MODULE@', JSON.stringify(specifier ? require.resolve(specifier) : ''))
+        .replaceAll('@SRC@', path.join(root, '') + '/')
+        .replaceAll('@AUTH_RULES@', files['auth-rules'] || path.join(ownFolder, 'auth-rules.mjs')),
+    );
   };
+  // First: the file through which the stand-in of src/firebase/auth.js is
+  // given the rules of the real module (see `loadRealAuthRules`).
+  await add('auth-rules', null, AUTH_RULES_STUB);
+  await add('capacitor-stub', null, 'export const Capacitor = { isNativePlatform: () => false };');
+  harnessFolder = ownFolder;
+  await loadRealAuthRules();
   await Promise.all([
     add('auth-stub', null, AUTH_STUB),
     add('firestore-stub', null, FIRESTORE_STUB),
@@ -817,6 +1111,8 @@ export async function createHarness(options = {}) {
   globalThis.__uiHarness = {
     stub,
     auth,
+    authRules,
+    React,
     noteScreenAskedFor: (screen) => {
       screensAskedFor.push(screen);
     },
@@ -1071,12 +1367,24 @@ export async function createHarness(options = {}) {
    *        finish starting up before this returns. 0 looks at it the moment it
    *        has been drawn, for a screen that is expected to start slowly.
    */
+  // A screen that throws while it is drawn is reported here by the harness
+  // itself. React prints a thrown error only from its own console handling,
+  // and the document this harness puts in place has no console for it to
+  // print to — so a screen that fell over would otherwise be on the test
+  // only as an empty page. (Read through the original console of the process,
+  // which nothing in the document replaces.)
+const ANSWER_NOT_BEFORE_MS = 4;
+let lookedAtInstant = 0;
+function answerTime() {
+  return Math.max(Date.now() + 2, lookedAtInstant + ANSWER_NOT_BEFORE_MS);
+}
   async function mount({ element, url = '/', user = null, profile = null, loading = false, settle: mountSettle = MOUNT_SETTLE_MS }) {
     // The screen is taken down first — and with it the timers it started
     // (clear). A request the previous screen made and that was still on its
     // way when it was taken down must not keep the next screen's Firebase
     // waiting: its answer is dropped here, as a screen that has left drops it.
     await clear();
+    watchDraw();
     dom.reconfigure({ url: `http://localhost${url}` });
     if (!page) {
       page = { element, url, user, profile, loading };
@@ -1084,6 +1392,16 @@ export async function createHarness(options = {}) {
       window.document.body.appendChild(pageHost);
       host = pageHost;
       auth.currentUser = user;
+      // The app's own way of asking for one of its screens (see
+      // `recordedScreen` and the stand-in router's `lazy`) is put in place for
+      // as long as this page is on display, and taken away with the page.
+      if (!realLazyOfRouter && typeof router.lazy === 'function') {
+        realLazyOfRouter = router.lazy;
+        router.lazy = lazyWithRecordedScreens;
+      } else if (!realLazyOfRouter) {
+        // (Never met: the router is always given one, just above. Should it
+        // ever be missing, a recorded screen is still noted when it is drawn.)
+      }
     } else {
       // An overlay: the real page stays mounted underneath, exactly as in a
       // browser, and is revealed again by `unmount()`.
@@ -1143,6 +1461,7 @@ export async function createHarness(options = {}) {
     treeOnDisplay = drawnWith;
     propsOnDisplay = authValue;
     let drawnOutsideAct = false;
+    drawFailure = null;
     if (mountSettle > 0) {
       await drawing(() =>
         act(async () => {
@@ -1211,10 +1530,19 @@ export async function createHarness(options = {}) {
       } catch (error) {
         // A screen that could not be drawn is not on display either.
         onDisplay.count = Math.max(0, onDisplay.count - 1);
+        if (drawFailure) consoleOfProcess.error('A screen threw while it was drawn:\n' + String(drawFailure?.stack || drawFailure));
+        if (process.env.UI_HARNESS_TRACE_ADDRESS) process.stderr.write('[instant look] failed: ' + (error && error.stack) + '\n');
         throw error;
       }
     }
     if (!drawnOutsideAct) await settle(mountSettle);
+    // The screen fell over after it was drawn — in an effect, or when its
+    // first answer arrived. Said here, once, with what was thrown.
+    if (drawFailure) {
+      const failed = drawFailure;
+      drawFailure = null;
+      consoleOfProcess.error('A screen threw after it was drawn:\n' + String(failed?.stack || failed));
+    }
     if (process.env.UI_HARNESS_TRACE_ADDRESS) process.stderr.write('[mount] done: auth-card=' + Boolean(window.document.querySelector('.auth-card')) + ' history=' + Boolean(historyInUse) + ' text=' + JSON.stringify(window.document.body.textContent.slice(0, 40)) + '\n');
   }
 
@@ -1263,6 +1591,12 @@ export async function createHarness(options = {}) {
     if (page) onDisplay.count = Math.max(0, onDisplay.count - 1);
     page = null;
     host = null;
+    // With the page goes the app's way of asking for a screen that was put in
+    // place for it: whatever is drawn from here on gets the router's own.
+    if (realLazyOfRouter) {
+      router.lazy = realLazyOfRouter;
+      realLazyOfRouter = null;
+    }
   }
 
   /** Remove everything that is mounted, page and overlays. */
@@ -1314,9 +1648,12 @@ export async function createHarness(options = {}) {
   const alert = () => alerts().join(' ');
   const findButton = (label) => [...scope().querySelectorAll('button')].find((button) => squash(button).includes(label)) || null;
   const findLink = (label) => [...scope().querySelectorAll('a')].find((a) => squash(a).includes(label)) || null;
-  const input = (selector) => {
+  // A field on the screen. `{ optional: true }` answers null when it is not
+  // there, for a check that looks for one without insisting on it; every other
+  // look says what was on the screen instead.
+  const input = (selector, { optional = false } = {}) => {
     const found = scope().querySelector(selector);
-    if (!found) throw new Error(`no input ${selector} on screen: ${text().slice(0, 200)}`);
+    if (!found && !optional) throw new Error(`no input ${selector} on screen: ${text().slice(0, 200)}`);
     return found;
   };
   const has = (needle) => text().includes(needle);
@@ -1503,6 +1840,7 @@ export async function createHarness(options = {}) {
       try {
         const loaded = await load(`/src/${screen}`);
         const Real = loaded && (loaded.default || loaded);
+        if (typeof Real !== 'function') return null;
         return { default: function TheRealScreenNow(name) { return () => { screensAskedFor.push(name); screensArrived.add(name); return Real; }; }(screen) };
       } catch (error) {
         // It could not be loaded here: it stays recorded, and undrawn.
@@ -1513,7 +1851,52 @@ export async function createHarness(options = {}) {
     triedToLoad.set(screen, tried);
     return tried;
   }
+  // What the router is given in place of a recorded screen: a screen that is
+  // noted when the app asks for it, and draws nothing. A check that wants to
+  // know whether the app asks for a screen reads `screensAskedFor`, and never
+  // needs the screen itself — the home screen needs the whole app around it,
+  // and cannot be drawn here at all. The note is taken once for each time
+  // the list was cleared (`forgetScreensAskedFor`), however often the screen
+  // is drawn.
+  const recordedStandIns = new Map();
+  function standInFor(screen) {
+    if (!recordedStandIns.has(screen)) {
+      recordedStandIns.set(screen, {
+        default: function RecordedInsteadOfDrawing(name) {
+          return () => {
+            if (!screensArrived.has(name)) {
+              screensArrived.add(name);
+              screensAskedFor.push(name);
+            }
+            return null;
+          };
+        }(screen),
+      });
+    }
+    return recordedStandIns.get(screen);
+  }
   globalThis.__uiHarness.recordedFor = recordedFor;
+  globalThis.__uiHarness.lazyOfTheApp = lazyWithRecordedScreens;
+  globalThis.__uiHarness.appPageOnDisplay = () => Boolean(page);
+  // The app asks for a screen through the router's `lazy` (src/App.jsx: one
+  // line for each screen, HomePage among them). A screen a check has asked to
+  // have recorded is handed to the router as it is by the stand-in of
+  // react-router-dom; the JSX of a check itself is compiled without the
+  // project's own server in front of it, and there `lazy` is the router's
+  // own. So the router's `lazy` knows the recorded screens as well, for as
+  // long as a page is on display (see `mount`): whichever of the two a tree
+  // is built with, the app asking for a recorded screen is recorded.
+  let realLazyOfRouter = null;
+  function lazyWithRecordedScreens(load) {
+    let named = null;
+    try {
+      named = /harness:([A-Za-z0-9_.\/-]+)/.exec(Function.prototype.toString.call(load));
+    } catch {
+      named = null;
+    }
+    if (!named) return realLazyOfRouter(load);
+    return realLazyOfRouter(async () => standInFor(named[1]));
+  }
   globalThis.__uiHarness.noteScreenAskedFor = (screen) => {
     screensAskedFor.push(screen);
   };
